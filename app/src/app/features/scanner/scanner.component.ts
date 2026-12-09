@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from '../../core/api.service';
 import {
   AuthorizedRoomWhitelist,
@@ -210,7 +210,9 @@ interface QuickScenario {
           <h2 id="logs-heading" class="card-title">Live Scanner Audit Log</h2>
           <span class="pill pill-ok">Real-time</span>
         </div>
-        <span class="sub-text">{{ logs().length }} recente pogingen</span>
+        <span class="sub-text">
+          {{ visibleLogs().length }} van {{ logs().length }} recente pogingen
+        </span>
       </div>
 
       @if (logs().length === 0) {
@@ -229,7 +231,7 @@ interface QuickScenario {
               </tr>
             </thead>
             <tbody>
-              @for (log of logs(); track log.id) {
+              @for (log of visibleLogs(); track log.id) {
                 <tr class="row-live">
                   <td class="mono">{{ log.scanned_at | date: 'dd/MM HH:mm:ss' }}</td>
                   <td class="mono">{{ log.badge_uid }}</td>
@@ -253,6 +255,21 @@ interface QuickScenario {
             </tbody>
           </table>
         </div>
+
+        @if (logs().length > 10) {
+          <div class="logs-pagination">
+            @if (hasMoreLogs()) {
+              <button type="button" class="btn btn-sm" (click)="showMoreLogs()">
+                Toon meer (+10)
+              </button>
+            }
+            @if (visibleLogLimit() > 10) {
+              <button type="button" class="btn btn-sm" (click)="resetLogLimit()">
+                Toon minder (max 10)
+              </button>
+            }
+          </div>
+        }
       }
     </section>
   `,
@@ -437,6 +454,12 @@ interface QuickScenario {
       font-size: 0.78rem;
       color: var(--text-muted);
     }
+    .logs-pagination {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
   `,
 })
 export class ScannerComponent {
@@ -447,7 +470,13 @@ export class ScannerComponent {
   protected readonly rooms = signal<ServerRoom[]>([]);
   protected readonly badgeowners = signal<Badgeowner[]>([]);
   protected readonly logs = signal<ScanLog[]>([]);
+  protected readonly visibleLogLimit = signal(10);
   protected readonly whitelist = signal<AuthorizedRoomWhitelist | null>(null);
+
+  protected readonly visibleLogs = computed(() =>
+    this.logs().slice(0, this.visibleLogLimit())
+  );
+  protected readonly hasMoreLogs = computed(() => this.logs().length > this.visibleLogLimit());
 
   protected readonly selectedRoomCode = signal('');
   protected readonly badgeUid = signal('DC-BDG-1001');
@@ -497,7 +526,7 @@ export class ScannerComponent {
       const [roomsRes, boRes, logsRes, simRes] = await Promise.all([
         this.api.get<{ server_rooms: ServerRoom[] }>('/server-rooms'),
         this.api.get<{ badgeowners: Badgeowner[] }>('/badgeowners'),
-        this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=40'),
+        this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=100'),
         this.api.get<{ running: boolean }>('/scanner/simulation'),
       ]);
       this.rooms.set(roomsRes.server_rooms);
@@ -514,6 +543,14 @@ export class ScannerComponent {
     } catch {
       // Errors worden zichtbaar bij directe interactie
     }
+  }
+
+  protected showMoreLogs(): void {
+    this.visibleLogLimit.update((n) => n + 10);
+  }
+
+  protected resetLogLimit(): void {
+    this.visibleLogLimit.set(10);
   }
 
   protected async onRoomSelected(roomCode: string): Promise<void> {
