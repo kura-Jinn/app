@@ -158,6 +158,9 @@ export interface RoomSession {
   badge_type: BadgeType;
   user_id: number;
   badgeowner_name: string;
+  badgeowner_email?: string;
+  badgeowner_phone?: string;
+  badgeowner_emergency_contact?: string;
   avatar_url?: string | null;
   company_name: string;
   server_room_id: number;
