@@ -362,6 +362,10 @@ router.put(
       return res.status(400).json({ error: 'Wachtwoord moet minstens 6 tekens bevatten.' });
     }
 
+    // Verdediging in de diepte: bind ook company_id en role direct in de SQL WHERE-clausule
+    const scopedCompanyId =
+      req.user.role === 'client' ? req.user.company_id : existing.company_id;
+
     db.exec('BEGIN');
     try {
       if (newPassword) {
@@ -370,29 +374,30 @@ router.put(
           `UPDATE users
            SET email = ?, password_hash = ?, first_name = ?, last_name = ?,
                phone = ?, emergency_contact = ?, updated_at = datetime('now')
-           WHERE id = ?`
-        ).run(nextEmail, hash, nextFirst, nextLast, nextPhone, nextEmergency, id);
+           WHERE id = ? AND company_id = ? AND role = 'badgeowner'`
+        ).run(nextEmail, hash, nextFirst, nextLast, nextPhone, nextEmergency, id, scopedCompanyId);
       } else {
         db.prepare(
           `UPDATE users
            SET email = ?, first_name = ?, last_name = ?,
                phone = ?, emergency_contact = ?, updated_at = datetime('now')
-           WHERE id = ?`
-        ).run(nextEmail, nextFirst, nextLast, nextPhone, nextEmergency, id);
+           WHERE id = ? AND company_id = ? AND role = 'badgeowner'`
+        ).run(nextEmail, nextFirst, nextLast, nextPhone, nextEmergency, id, scopedCompanyId);
       }
 
       db.prepare(
         `UPDATE badges
          SET badge_type = ?, status = ?, valid_from = ?, valid_until = ?, notes = ?,
              updated_at = datetime('now')
-         WHERE id = ?`
+         WHERE id = ? AND user_id = ?`
       ).run(
         nextBadgeType,
         nextStatus,
         nextValidFrom,
         nextBadgeType === 'permanent' ? null : nextValidUntil,
         nextNotes,
-        existing.badge.id
+        existing.badge.id,
+        id
       );
 
       if (validatedRoomIds !== null) {
@@ -444,10 +449,9 @@ router.patch(
       return res.status(403).json({ error: 'Geen rechten voor badgeowners van een ander bedrijf.' });
     }
 
-    db.prepare("UPDATE badges SET status = ?, updated_at = datetime('now') WHERE id = ?").run(
-      status,
-      existing.badge.id
-    );
+    db.prepare(
+      "UPDATE badges SET status = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?"
+    ).run(status, existing.badge.id, id);
 
     const [badgeowner] = fetchBadgeowners({ userId: id });
     broadcastEvent(
@@ -474,7 +478,14 @@ router.delete(
       return res.status(403).json({ error: 'Geen rechten voor badgeowners van een ander bedrijf.' });
     }
 
-    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    const scopedCompanyId =
+      req.user.role === 'client' ? req.user.company_id : existing.company_id;
+    const deleted = db
+      .prepare("DELETE FROM users WHERE id = ? AND company_id = ? AND role = 'badgeowner'")
+      .run(id, scopedCompanyId);
+    if (deleted.changes === 0) {
+      return res.status(404).json({ error: 'Badgeowner niet gevonden binnen dit bedrijf.' });
+    }
     broadcastEvent(
       'badgeowner:deleted',
       { userId: id, badgeUid: existing.badge.badge_uid },

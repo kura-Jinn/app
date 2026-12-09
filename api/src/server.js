@@ -2,7 +2,6 @@ import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import 'dotenv/config';
 
 import { config } from './config.js';
 import { seedIfEmpty } from './db/seed.js';

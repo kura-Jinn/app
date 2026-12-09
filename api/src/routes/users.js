@@ -196,13 +196,16 @@ router.put('/:id', requireAuth, requireRoles('superadmin', 'noc_admin'), (req, r
       return res.status(400).json({ error: 'Wachtwoord moet minstens 6 tekens bevatten.' });
     }
 
+    // Verdediging in de diepte: NOC admin kan op SQL-niveau enkel role = 'client' wijzigen
+    const roleScopeClause = req.user.role === 'noc_admin' ? " AND role = 'client'" : '';
+
     if (newPassword) {
       const hash = bcrypt.hashSync(newPassword, 10);
       db.prepare(
         `UPDATE users
          SET email = ?, password_hash = ?, role = ?, first_name = ?, last_name = ?,
              phone = ?, emergency_contact = ?, company_id = ?, is_active = ?, updated_at = datetime('now')
-         WHERE id = ?`
+         WHERE id = ?${roleScopeClause}`
       ).run(
         nextEmail,
         hash,
@@ -220,7 +223,7 @@ router.put('/:id', requireAuth, requireRoles('superadmin', 'noc_admin'), (req, r
         `UPDATE users
          SET email = ?, role = ?, first_name = ?, last_name = ?,
              phone = ?, emergency_contact = ?, company_id = ?, is_active = ?, updated_at = datetime('now')
-         WHERE id = ?`
+         WHERE id = ?${roleScopeClause}`
       ).run(
         nextEmail,
         nextRole,
@@ -271,7 +274,13 @@ router.delete('/:id', requireAuth, requireRoles('superadmin', 'noc_admin'), (req
     return res.status(403).json({ error: 'NOC admins mogen enkel client-accounts verwijderen.' });
   }
 
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  const deleted =
+    req.user.role === 'noc_admin'
+      ? db.prepare("DELETE FROM users WHERE id = ? AND role = 'client'").run(id)
+      : db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  if (deleted.changes === 0) {
+    return res.status(404).json({ error: 'Gebruiker niet gevonden.' });
+  }
   broadcastEvent('user:deleted', { userId: id }, { companyId: existing.company_id });
   return res.status(204).send();
 });
