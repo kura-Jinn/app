@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { db } from '../db/database.js';
+import { findUserById } from '../db/database.js';
 
 /**
  * Genereert een JWT-token voor opslag in sessionStorage op de client.
@@ -30,15 +30,7 @@ export function requireAuth(req, res, next) {
   const token = header.slice(7).trim();
   try {
     const payload = jwt.verify(token, config.jwtSecret);
-    const user = db
-      .prepare(
-        `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
-                u.emergency_contact, u.avatar_url, u.company_id, u.is_active, c.name AS company_name
-         FROM users u
-         LEFT JOIN companies c ON c.id = u.company_id
-         WHERE u.id = ?`
-      )
-      .get(payload.sub);
+    const user = findUserById(payload.sub);
 
     if (!user || !user.is_active) {
       return res.status(401).json({ error: 'Gebruiker is niet meer actief of bestaat niet.' });

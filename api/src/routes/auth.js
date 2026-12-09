@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { db, computeEffectiveStatus } from '../db/database.js';
+import { db, computeEffectiveStatus, findUserById } from '../db/database.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 import { broadcastEvent } from '../ws/hub.js';
 
@@ -130,15 +130,7 @@ router.patch('/me', requireAuth, (req, res) => {
     ).run(nextFirst, nextLast, nextEmail, nextPhone, nextEmergency, req.user.id);
   }
 
-  const updatedUser = db
-    .prepare(
-      `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
-              u.emergency_contact, u.avatar_url, u.company_id, u.is_active, c.name AS company_name
-       FROM users u
-       LEFT JOIN companies c ON c.id = u.company_id
-       WHERE u.id = ?`
-    )
-    .get(req.user.id);
+  const updatedUser = findUserById(req.user.id);
 
   // Breng live dashboards en open tabbladen op de hoogte zonder refresh
   broadcastEvent(
@@ -173,15 +165,7 @@ router.put('/me/avatar', requireAuth, (req, res) => {
     req.user.id
   );
 
-  const updatedUser = db
-    .prepare(
-      `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
-              u.emergency_contact, u.avatar_url, u.company_id, u.is_active, c.name AS company_name
-       FROM users u
-       LEFT JOIN companies c ON c.id = u.company_id
-       WHERE u.id = ?`
-    )
-    .get(req.user.id);
+  const updatedUser = findUserById(req.user.id);
 
   broadcastEvent(
     req.user.role === 'badgeowner' ? 'badgeowner:updated' : 'user:updated',
