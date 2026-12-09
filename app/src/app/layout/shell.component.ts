@@ -51,7 +51,13 @@ interface NavLinkItem {
         <div class="sidebar-footer">
           <div class="user-card">
             <div class="user-row">
-              <span class="avatar" aria-hidden="true">{{ userInitials() }}</span>
+              <span class="avatar" aria-hidden="true">
+                @if (auth.user()?.avatar_url; as avatar) {
+                  <img class="avatar-img" [src]="avatar" alt="" />
+                } @else {
+                  {{ userInitials() }}
+                }
+              </span>
               <div class="user-info">
                 <div class="user-name">{{ auth.fullName() }}</div>
                 <div class="user-meta">
