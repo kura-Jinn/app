@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: dc-gate-toegangsbadges
+    runtime: node
+    plan: free
+    branch: production
+    buildCommand: npm --prefix api install && npm --prefix app install && CI=true npm --prefix app run build
+    startCommand: npm --prefix api start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SCANNER_API_KEY
+        value: DC-SCANNER-KEY-2026
