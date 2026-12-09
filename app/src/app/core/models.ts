@@ -111,6 +111,8 @@ export interface ScanLog {
 
 export interface ScanVerifyResponse {
   granted: boolean;
+  action?: 'entry' | 'exit' | null;
+  duration_seconds?: number | null;
   reason: string;
   scanned_at: string;
   badge: {
@@ -148,6 +150,32 @@ export interface AuthorizedRoomWhitelist {
     owner_name: string;
     valid_until: string | null;
   }>;
+}
+
+export interface RoomSession {
+  id: number;
+  badge_uid: string;
+  badge_type: BadgeType;
+  user_id: number;
+  badgeowner_name: string;
+  avatar_url?: string | null;
+  company_name: string;
+  server_room_id: number;
+  room_code: string;
+  room_name: string;
+  hall_name: string;
+  datacenter_code: string;
+  datacenter_name: string;
+  entered_at: string;
+  exited_at: string | null;
+  duration_seconds: number;
+  is_active: boolean;
+}
+
+export interface RoomSessionsResponse {
+  active_count: number;
+  completed_count: number;
+  sessions: RoomSession[];
 }
 
 export interface DatacenterActivity {

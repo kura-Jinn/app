@@ -6,6 +6,7 @@ export function seedIfEmpty() {
 
   const count = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (count > 0) {
+    seedRoomSessionsIfEmpty();
     return false;
   }
 
@@ -327,10 +328,51 @@ export function seedIfEmpty() {
     insertLog.run('DC-BDG-2001', bo4Badge, ffAntA, 'ANT1-A-205', 1, 'Toegang verleend', daysFromNow(-0.01));
 
     db.exec('COMMIT');
+    seedRoomSessionsIfEmpty();
     return true;
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  }
+}
+
+/**
+ * Vult voorbeeld-ruimtebezoeken aan indien room_sessions nog leeg is (werkt ook op bestaande DB's).
+ */
+export function seedRoomSessionsIfEmpty() {
+  const existing = db.prepare('SELECT COUNT(*) AS cnt FROM room_sessions').get().cnt;
+  if (existing > 0) return;
+
+  const findBadge = db.prepare('SELECT id, user_id FROM badges WHERE badge_uid = ?');
+  const findRoom = db.prepare('SELECT id FROM server_rooms WHERE room_code = ?');
+  const insertSession = db.prepare(
+    `INSERT INTO room_sessions (badge_id, user_id, server_room_id, entered_at, exited_at, duration_seconds)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  );
+
+  const now = Date.now();
+  const minsAgo = (m) => new Date(now - m * 60 * 1000).toISOString();
+
+  const samples = [
+    // Afgerond bezoek 1: Jan Peeters in BRU1-A-101 (47m 15s)
+    { uid: 'DC-BDG-1001', room: 'BRU1-A-101', enterMin: 185, exitMin: 137.75 },
+    // Afgerond bezoek 2: Lisa Janssens in ANT1-A-205 (32m 40s)
+    { uid: 'DC-BDG-2001', room: 'ANT1-A-205', enterMin: 120, exitMin: 87.33 },
+    // Afgerond bezoek 3: Anouk Claes in GNT1-A-305 (1u 12m)
+    { uid: 'DC-BDG-3001', room: 'GNT1-A-305', enterMin: 95, exitMin: 23 },
+    // Actief bezoek (nog steeds aanwezig): Sofie Vermeulen in BRU1-B-102 (18 min geleden binnengekomen)
+    { uid: 'DC-BDG-1002', room: 'BRU1-B-102', enterMin: 18, exitMin: null },
+  ];
+
+  for (const s of samples) {
+    const b = findBadge.get(s.uid);
+    const r = findRoom.get(s.room);
+    if (!b || !r) continue;
+    const enteredAt = minsAgo(s.enterMin);
+    const exitedAt = s.exitMin !== null ? minsAgo(s.exitMin) : null;
+    const duration =
+      exitedAt !== null ? Math.max(1, Math.round((s.enterMin - s.exitMin) * 60)) : null;
+    insertSession.run(b.id, b.user_id, r.id, enteredAt, exitedAt, duration);
   }
 }
 

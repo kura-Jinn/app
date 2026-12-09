@@ -12,8 +12,19 @@ export function isSimulationRunning() {
   return simInterval !== null;
 }
 
+function formatDurationShort(totalSeconds) {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}u ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
 /**
- * Voert alle toegangsregels uit voor een scan, slaat de log op en broadcast via WebSocket.
+ * Voert alle toegangsregels uit voor een scan, werkt room_sessions bij (binnenkomst/vertrek + duur),
+ * slaat de scanlog op en broadcast live events via WebSocket.
  */
 function evaluateAndLogScan(badgeUidRaw, roomCodeRaw) {
   const cleanUid = String(badgeUidRaw).trim().toUpperCase();
@@ -82,6 +93,40 @@ function evaluateAndLogScan(badgeUidRaw, roomCodeRaw) {
   }
 
   const scannedAt = new Date().toISOString();
+  let visitAction = null;
+  let visitDurationSeconds = null;
+
+  // Registreer binnenkomst of vertrek in room_sessions bij geldige scan
+  if (granted && badge) {
+    const openSession = db
+      .prepare(
+        `SELECT id, entered_at FROM room_sessions
+         WHERE badge_id = ? AND server_room_id = ? AND exited_at IS NULL
+         ORDER BY entered_at DESC LIMIT 1`
+      )
+      .get(badge.id, room.id);
+
+    if (openSession) {
+      const diffSec = Math.max(
+        1,
+        Math.round((new Date(scannedAt).getTime() - new Date(openSession.entered_at).getTime()) / 1000)
+      );
+      db.prepare(
+        'UPDATE room_sessions SET exited_at = ?, duration_seconds = ? WHERE id = ?'
+      ).run(scannedAt, diffSec, openSession.id);
+      visitAction = 'exit';
+      visitDurationSeconds = diffSec;
+      reason = `Ruimte verlaten (verblijfsduur: ${formatDurationShort(diffSec)})`;
+    } else {
+      db.prepare(
+        `INSERT INTO room_sessions (badge_id, user_id, server_room_id, entered_at)
+         VALUES (?, ?, ?, ?)`
+      ).run(badge.id, badge.user_id, room.id, scannedAt);
+      visitAction = 'entry';
+      reason = 'Toegang verleend — ruimte betreden';
+    }
+  }
+
   const logInfo = db
     .prepare(
       `INSERT INTO access_logs (badge_uid, badge_id, server_room_id, room_code, granted, reason, scanned_at)
@@ -100,18 +145,34 @@ function evaluateAndLogScan(badgeUidRaw, roomCodeRaw) {
     datacenter_code: room.datacenter_code,
     hall_name: room.hall_name,
     granted,
+    action: visitAction,
+    duration_seconds: visitDurationSeconds,
     reason,
     scanned_at: scannedAt,
   };
 
-  // Broadcast live scan-event zodat alle open dashboards zonder refresh bijwerken
   broadcastEvent('scan:logged', logEntry, {
     companyId: room.company_id,
     userId: badge?.user_id ?? null,
   });
 
+  if (visitAction) {
+    broadcastEvent(
+      'session:updated',
+      {
+        badge_uid: cleanUid,
+        room_code: room.room_code,
+        action: visitAction,
+        duration_seconds: visitDurationSeconds,
+      },
+      { roles: ['superadmin', 'security', 'noc_admin'] }
+    );
+  }
+
   return {
     granted,
+    action: visitAction,
+    duration_seconds: visitDurationSeconds,
     reason,
     scanned_at: scannedAt,
     badge: badge
@@ -153,7 +214,6 @@ function triggerSimulatedScan() {
   const pick = badges[Math.floor(Math.random() * badges.length)];
   const ownRooms = rooms.filter((r) => r.company_id === pick.company_id);
 
-  // 70% kans op een lokaal van het eigen bedrijf (mix van toegestaan & geen toegang), 30% willekeurig
   const pool = ownRooms.length > 0 && Math.random() < 0.7 ? ownRooms : rooms;
   const targetRoom = pool[Math.floor(Math.random() * pool.length)];
 
@@ -176,7 +236,6 @@ function startSimulation() {
   if (simInterval) return;
   triggerSimulatedScan();
   simInterval = setInterval(triggerSimulatedScan, 4500);
-  // Veiligheidsstop na 5 minuten zodat de simulatie niet onbeperkt blijft draaien
   simAutoStop = setTimeout(stopSimulation, 5 * 60 * 1000);
   broadcastEvent('simulation:updated', { running: true });
 }
@@ -191,7 +250,7 @@ router.get(
   }
 );
 
-// POST /api/scanner/simulation - Start of stop live scanner-verkeer voor demo's
+// POST /api/scanner/simulation
 router.post(
   '/simulation',
   requireAuth,
@@ -204,6 +263,148 @@ router.post(
       stopSimulation();
     }
     return res.status(200).json({ running: isSimulationRunning() });
+  }
+);
+
+/**
+ * GET /api/scanner/sessions
+ * Overzicht voor Superadmin, NOC Admin & Security van wie wanneer een serverruimte
+ * binnenging, wanneer deze verlaten werd en hoe lang het bezoek duurde.
+ */
+router.get(
+  '/sessions',
+  requireAuth,
+  requireRoles('superadmin', 'security', 'noc_admin'),
+  (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 100, 300);
+    const status = req.query.status ? String(req.query.status) : 'all';
+    const roomCode = req.query.room_code ? String(req.query.room_code).trim().toUpperCase() : null;
+
+    const conditions = [];
+    const params = [];
+
+    if (status === 'active') {
+      conditions.push('rs.exited_at IS NULL');
+    } else if (status === 'completed') {
+      conditions.push('rs.exited_at IS NOT NULL');
+    }
+
+    if (roomCode) {
+      conditions.push('UPPER(sr.room_code) = ?');
+      params.push(roomCode);
+    }
+
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const rows = db
+      .prepare(
+        `SELECT rs.id, rs.entered_at, rs.exited_at, rs.duration_seconds,
+                b.badge_uid, b.badge_type,
+                u.id AS user_id, u.first_name || ' ' || u.last_name AS badgeowner_name,
+                u.avatar_url,
+                c.name AS company_name,
+                sr.id AS server_room_id, sr.room_code, sr.name AS room_name,
+                h.name AS hall_name,
+                d.code AS datacenter_code, d.name AS datacenter_name
+         FROM room_sessions rs
+         JOIN badges b ON b.id = rs.badge_id
+         JOIN users u ON u.id = rs.user_id
+         JOIN companies c ON c.id = u.company_id
+         JOIN server_rooms sr ON sr.id = rs.server_room_id
+         JOIN halls h ON h.id = sr.hall_id
+         JOIN datacenters d ON d.id = h.datacenter_id
+         ${whereSql}
+         ORDER BY (rs.exited_at IS NULL) DESC, rs.entered_at DESC
+         LIMIT ?`
+      )
+      .all(...params, limit);
+
+    const activeCount = db
+      .prepare('SELECT COUNT(*) AS cnt FROM room_sessions WHERE exited_at IS NULL')
+      .get().cnt;
+    const completedCount = db
+      .prepare('SELECT COUNT(*) AS cnt FROM room_sessions WHERE exited_at IS NOT NULL')
+      .get().cnt;
+
+    const nowMs = Date.now();
+    const sessions = rows.map((r) => {
+      const isActive = r.exited_at === null;
+      const elapsedSeconds = isActive
+        ? Math.max(1, Math.round((nowMs - new Date(r.entered_at).getTime()) / 1000))
+        : r.duration_seconds;
+      return {
+        ...r,
+        is_active: isActive,
+        duration_seconds: elapsedSeconds,
+      };
+    });
+
+    return res.status(200).json({
+      active_count: activeCount,
+      completed_count: completedCount,
+      sessions,
+    });
+  }
+);
+
+/**
+ * POST /api/scanner/sessions/:id/checkout
+ * Laat Superadmin, Security of NOC Admin een nog actief ruimtebezoek manueel uitchecken.
+ */
+router.post(
+  '/sessions/:id/checkout',
+  requireAuth,
+  requireRoles('superadmin', 'security', 'noc_admin'),
+  (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db
+      .prepare(
+        `SELECT rs.*, b.badge_uid, sr.room_code
+         FROM room_sessions rs
+         JOIN badges b ON b.id = rs.badge_id
+         JOIN server_rooms sr ON sr.id = rs.server_room_id
+         WHERE rs.id = ?`
+      )
+      .get(id);
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Ruimtebezoek niet gevonden.' });
+    }
+    if (existing.exited_at !== null) {
+      return res.status(400).json({ error: 'Dit ruimtebezoek is al afgerond.' });
+    }
+
+    const exitedAt = new Date().toISOString();
+    const durationSeconds = Math.max(
+      1,
+      Math.round((new Date(exitedAt).getTime() - new Date(existing.entered_at).getTime()) / 1000)
+    );
+
+    db.prepare(
+      'UPDATE room_sessions SET exited_at = ?, duration_seconds = ? WHERE id = ? AND exited_at IS NULL'
+    ).run(exitedAt, durationSeconds, id);
+
+    broadcastEvent(
+      'session:updated',
+      {
+        sessionId: id,
+        badge_uid: existing.badge_uid,
+        room_code: existing.room_code,
+        action: 'exit',
+        duration_seconds: durationSeconds,
+      },
+      { roles: ['superadmin', 'security', 'noc_admin'] }
+    );
+
+    return res.status(200).json({
+      session: {
+        id,
+        entered_at: existing.entered_at,
+        exited_at: exitedAt,
+        duration_seconds: durationSeconds,
+        is_active: false,
+      },
+    });
   }
 );
 

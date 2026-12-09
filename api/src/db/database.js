@@ -103,6 +103,16 @@ export function initSchema() {
       reason TEXT NOT NULL,
       scanned_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS room_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      badge_id INTEGER NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      server_room_id INTEGER NOT NULL REFERENCES server_rooms(id) ON DELETE CASCADE,
+      entered_at TEXT NOT NULL,
+      exited_at TEXT DEFAULT NULL,
+      duration_seconds INTEGER DEFAULT NULL
+    );
   `);
 
   // Idempotente migratie voor bestaande lokale databases zonder avatar_url kolom
