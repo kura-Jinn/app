@@ -3,9 +3,9 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormField, email, form, required, submit } from '@angular/forms/signals';
 import { ApiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { badgeStatusLabel, badgeStatusPill } from '../../core/format.utils';
 import {
   BadgeInfo,
-  EffectiveBadgeStatus,
   ProfileResponse,
   ScanLog,
   ServerRoom,
@@ -601,28 +601,6 @@ export class ProfileComponent {
     });
   }
 
-  protected statusLabel(status: EffectiveBadgeStatus): string {
-    const map: Record<EffectiveBadgeStatus, string> = {
-      active: 'Actief',
-      suspended: 'Geschorst',
-      revoked: 'Ingetrokken',
-      expired: 'Verlopen',
-      scheduled: 'Gepland',
-      unknown: 'Onbekend',
-    };
-    return map[status];
-  }
-
-  protected statusPillClass(status: EffectiveBadgeStatus): string {
-    switch (status) {
-      case 'active':
-        return 'pill-ok';
-      case 'scheduled':
-        return 'pill-info';
-      case 'suspended':
-        return 'pill-warn';
-      default:
-        return 'pill-danger';
-    }
-  }
+  protected readonly statusLabel = badgeStatusLabel;
+  protected readonly statusPillClass = badgeStatusPill;
 }

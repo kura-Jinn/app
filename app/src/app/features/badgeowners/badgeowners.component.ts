@@ -2,12 +2,12 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { badgeStatusLabel, badgeStatusPill } from '../../core/format.utils';
 import {
   BadgeStatus,
   BadgeType,
   Badgeowner,
   Company,
-  EffectiveBadgeStatus,
   ServerRoom,
 } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
@@ -585,30 +585,8 @@ export class BadgeownersComponent {
     }
   }
 
-  protected statusLabel(status: EffectiveBadgeStatus): string {
-    const map: Record<EffectiveBadgeStatus, string> = {
-      active: 'Actief',
-      suspended: 'Geschorst',
-      revoked: 'Ingetrokken',
-      expired: 'Verlopen',
-      scheduled: 'Gepland',
-      unknown: 'Onbekend',
-    };
-    return map[status];
-  }
-
-  protected statusPillClass(status: EffectiveBadgeStatus): string {
-    switch (status) {
-      case 'active':
-        return 'pill-ok';
-      case 'scheduled':
-        return 'pill-info';
-      case 'suspended':
-        return 'pill-warn';
-      default:
-        return 'pill-danger';
-    }
-  }
+  protected readonly statusLabel = badgeStatusLabel;
+  protected readonly statusPillClass = badgeStatusPill;
 
   protected openCreateModal(): void {
     this.editingId.set(null);

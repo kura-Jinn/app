@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from '../../core/api.service';
+import { formatDuration } from '../../core/format.utils';
 import { RoomSession } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
 import { ToastService } from '../../core/toast.service';
@@ -304,13 +305,5 @@ export class LogbookComponent {
     }
   }
 
-  protected formatDuration(totalSeconds: number): string {
-    const sec = Math.max(0, Math.floor(totalSeconds));
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    if (h > 0) return `${h}u ${m}m ${s}s`;
-    if (m > 0) return `${m}m ${s}s`;
-    return `${s}s`;
-  }
+  protected readonly formatDuration = formatDuration;
 }

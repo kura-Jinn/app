@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from '../../core/api.service';
+import { formatDuration, getInitials } from '../../core/format.utils';
 import { RoomSession, RoomSessionsResponse, ServerRoom } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
 import { ToastService } from '../../core/toast.service';
@@ -442,23 +443,8 @@ export class VisitsComponent {
     return Math.max(1, diff);
   }
 
-  protected formatDuration(totalSeconds: number): string {
-    const sec = Math.max(0, Math.floor(totalSeconds));
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    if (h > 0) return `${h}u ${m}m ${s}s`;
-    if (m > 0) return `${m}m ${s}s`;
-    return `${s}s`;
-  }
-
-  protected initials(fullName: string): string {
-    const parts = fullName.trim().split(/\s+/);
-    return parts
-      .slice(0, 2)
-      .map((p) => p.charAt(0).toUpperCase())
-      .join('');
-  }
+  protected readonly formatDuration = formatDuration;
+  protected readonly initials = getInitials;
 
   protected async checkout(session: RoomSession): Promise<void> {
     this.checkingOutId.set(session.id);
