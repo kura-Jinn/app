@@ -75,6 +75,11 @@ export function initSchema() {
       badge_type TEXT NOT NULL CHECK(badge_type IN ('permanent', 'temporary')),
       status TEXT NOT NULL DEFAULT 'active'
         CHECK(status IN ('active', 'suspended', 'revoked')),
+      clearance_level TEXT NOT NULL DEFAULT 'critical'
+        CHECK(clearance_level IN ('standard', 'high', 'critical')),
+      visitor_origin TEXT NOT NULL DEFAULT 'employee'
+        CHECK(visitor_origin IN ('employee', 'partner_company', 'external')),
+      source_company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
       valid_from TEXT NOT NULL,
       valid_until TEXT,
       notes TEXT NOT NULL DEFAULT '',
@@ -130,6 +135,45 @@ export function initSchema() {
   if (!sessionCols.some((c) => c.name === 'work_log_updated_at')) {
     db.exec('ALTER TABLE room_sessions ADD COLUMN work_log_updated_at TEXT DEFAULT NULL');
   }
+
+  const badgeCols = db.prepare('PRAGMA table_info(badges)').all();
+  if (!badgeCols.some((c) => c.name === 'clearance_level')) {
+    db.exec("ALTER TABLE badges ADD COLUMN clearance_level TEXT NOT NULL DEFAULT 'critical'");
+  }
+  if (!badgeCols.some((c) => c.name === 'visitor_origin')) {
+    db.exec("ALTER TABLE badges ADD COLUMN visitor_origin TEXT NOT NULL DEFAULT 'employee'");
+  }
+  if (!badgeCols.some((c) => c.name === 'source_company_id')) {
+    db.exec('ALTER TABLE badges ADD COLUMN source_company_id INTEGER DEFAULT NULL');
+  }
+}
+
+export const CLEARANCE_RANK = {
+  standard: 1,
+  high: 2,
+  critical: 3,
+};
+
+/**
+ * Bepaalt het hoogste beveiligingsniveau (clearance) dat een badgeowner op zijn eigen bedrijfs-site heeft.
+ */
+export function computeOwnSiteClearance(badgeId) {
+  const rows = db
+    .prepare(
+      `SELECT sr.security_level
+       FROM badgeowner_room_access bra
+       JOIN server_rooms sr ON sr.id = bra.server_room_id
+       WHERE bra.badge_id = ?`
+    )
+    .all(badgeId);
+
+  let highest = 'standard';
+  for (const r of rows) {
+    if ((CLEARANCE_RANK[r.security_level] ?? 0) > CLEARANCE_RANK[highest]) {
+      highest = r.security_level;
+    }
+  }
+  return highest;
 }
 
 export function computeEffectiveStatus(badge) {
