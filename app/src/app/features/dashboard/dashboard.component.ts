@@ -43,6 +43,7 @@ import { ToastService } from '../../core/toast.service';
           <a routerLink="/badgeowners" class="btn btn-primary">Badgeowners beheren</a>
         }
         @if (auth.hasRole('superadmin', 'security', 'noc_admin')) {
+          <a routerLink="/visits" class="btn">Ruimtebezoeken</a>
           <a routerLink="/scanner" class="btn">Entry Point Scanner</a>
         }
       </div>
@@ -111,7 +112,10 @@ import { ToastService } from '../../core/toast.service';
             </span>
           </div>
           <div class="stat-value">{{ d.stats['server_rooms'] ?? 0 }}</div>
-          <div class="stat-hint">Over {{ d.stats['datacenters'] ?? 0 }} datacenters</div>
+          <div class="stat-hint">
+            Over {{ d.stats['datacenters'] ?? 0 }} datacenters ·
+            {{ d.stats['active_in_rooms'] ?? 0 }} nu aanwezig
+          </div>
         </div>
 
         @if (auth.hasRole('superadmin', 'noc_admin', 'security')) {

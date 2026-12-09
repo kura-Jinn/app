@@ -443,6 +443,11 @@ export class ShellComponent {
       badge: 'Live',
     },
     {
+      label: 'Ruimtebezoeken',
+      route: '/visits',
+      roles: ['superadmin', 'security', 'noc_admin'],
+    },
+    {
       label: 'Datacenters & Lokalen',
       route: '/infrastructure',
       roles: ['superadmin', 'noc_admin', 'security', 'client'],
