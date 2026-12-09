@@ -4,6 +4,7 @@ export type BadgeType = 'permanent' | 'temporary';
 export type BadgeStatus = 'active' | 'suspended' | 'revoked';
 export type EffectiveBadgeStatus = 'active' | 'suspended' | 'revoked' | 'expired' | 'scheduled' | 'unknown';
 export type SecurityLevel = 'standard' | 'high' | 'critical';
+export type VisitorOrigin = 'employee' | 'partner_company' | 'external';
 
 export interface User {
   id: number;
@@ -72,6 +73,11 @@ export interface BadgeInfo {
   badge_uid: string;
   badge_type: BadgeType;
   status: BadgeStatus;
+  clearance_level?: SecurityLevel;
+  visitor_origin?: VisitorOrigin;
+  source_company_id?: number | null;
+  source_company_name?: string | null;
+  own_site_clearance?: SecurityLevel;
   effective_status: EffectiveBadgeStatus;
   valid_from: string;
   valid_until: string | null;
