@@ -1,18 +1,23 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { db, computeEffectiveStatus } from '../db/database.js';
+import {
+  CLEARANCE_RANK,
+  computeOwnSiteClearance,
+  db,
+  computeEffectiveStatus,
+} from '../db/database.js';
 import { requireAuth, requireRoles } from '../middleware/auth.js';
 import { broadcastEvent } from '../ws/hub.js';
 
 const router = Router();
 
 /**
- * Genereert een unieke badge-UID zoals DC-BDG-8F4A21.
+ * Genereert een unieke badge-UID zoals DC-BDG-8F4A21 of DC-VIS-8F4A21.
  */
-function generateBadgeUid() {
+function generateBadgeUid(prefix = 'DC-BDG') {
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `DC-BDG-${suffix}`;
+  return `${prefix}-${suffix}`;
 }
 
 /**
@@ -36,11 +41,14 @@ function fetchBadgeowners({ companyId = null, userId = null } = {}) {
       `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.emergency_contact,
               u.avatar_url, u.company_id, u.is_active, u.created_at, u.updated_at,
               c.name AS company_name,
+              sc.name AS source_company_name,
               b.id AS badge_id, b.badge_uid, b.badge_type, b.status AS badge_status,
+              b.clearance_level, b.visitor_origin, b.source_company_id,
               b.valid_from, b.valid_until, b.notes
        FROM users u
        JOIN companies c ON c.id = u.company_id
        JOIN badges b ON b.user_id = u.id
+       LEFT JOIN companies sc ON sc.id = b.source_company_id
        WHERE ${conditions.join(' AND ')}
        ORDER BY c.name, u.last_name, u.first_name`
     )
@@ -58,41 +66,58 @@ function fetchBadgeowners({ companyId = null, userId = null } = {}) {
      ORDER BY d.code, h.name, sr.room_code`
   );
 
-  return rows.map((row) => ({
-    id: row.id,
-    email: row.email,
-    first_name: row.first_name,
-    last_name: row.last_name,
-    phone: row.phone,
-    emergency_contact: row.emergency_contact,
-    avatar_url: row.avatar_url ?? null,
-    company_id: row.company_id,
-    company_name: row.company_name,
-    is_active: Boolean(row.is_active),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    badge: {
-      id: row.badge_id,
-      badge_uid: row.badge_uid,
-      badge_type: row.badge_type,
-      status: row.badge_status,
-      effective_status: computeEffectiveStatus({
+  return rows.map((row) => {
+    const rooms = getRoomsStmt.all(row.badge_id);
+    // Bereken eigen-site clearance op basis van het hoogste lokaalniveau van deze badgeowner
+    let ownSiteClearance = 'standard';
+    for (const r of rooms) {
+      if ((CLEARANCE_RANK[r.security_level] ?? 0) > CLEARANCE_RANK[ownSiteClearance]) {
+        ownSiteClearance = r.security_level;
+      }
+    }
+
+    return {
+      id: row.id,
+      email: row.email,
+      first_name: row.first_name,
+      last_name: row.last_name,
+      phone: row.phone,
+      emergency_contact: row.emergency_contact,
+      avatar_url: row.avatar_url ?? null,
+      company_id: row.company_id,
+      company_name: row.company_name,
+      is_active: Boolean(row.is_active),
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      badge: {
+        id: row.badge_id,
+        badge_uid: row.badge_uid,
+        badge_type: row.badge_type,
         status: row.badge_status,
+        clearance_level: row.clearance_level || 'critical',
+        visitor_origin: row.visitor_origin || 'employee',
+        source_company_id: row.source_company_id ?? null,
+        source_company_name: row.source_company_name ?? null,
+        own_site_clearance: ownSiteClearance,
+        effective_status: computeEffectiveStatus({
+          status: row.badge_status,
+          valid_from: row.valid_from,
+          valid_until: row.valid_until,
+        }),
         valid_from: row.valid_from,
         valid_until: row.valid_until,
-      }),
-      valid_from: row.valid_from,
-      valid_until: row.valid_until,
-      notes: row.notes,
-    },
-    rooms: getRoomsStmt.all(row.badge_id),
-  }));
+        notes: row.notes,
+      },
+      rooms,
+    };
+  });
 }
 
 /**
- * Bedrijfsregel: valideert dat elke toegewezen serverruimte effectief behoort tot de company van de badgeowner.
+ * Bedrijfsregel: valideert dat elke toegewezen serverruimte behoort tot de company
+ * én (indien maxClearance opgegeven is) niet hoger beveiligd is dan de toegestane clearance.
  */
-function validateCompanyRooms(companyId, roomIds) {
+function validateCompanyRooms(companyId, roomIds, maxClearance = null) {
   if (!Array.isArray(roomIds)) {
     return { valid: false, error: 'room_ids moet een array zijn.' };
   }
@@ -104,7 +129,7 @@ function validateCompanyRooms(companyId, roomIds) {
   const placeholders = uniqueIds.map(() => '?').join(',');
   const matching = db
     .prepare(
-      `SELECT id FROM server_rooms WHERE id IN (${placeholders}) AND company_id = ?`
+      `SELECT id, room_code, security_level FROM server_rooms WHERE id IN (${placeholders}) AND company_id = ?`
     )
     .all(...uniqueIds, companyId);
 
@@ -114,8 +139,200 @@ function validateCompanyRooms(companyId, roomIds) {
       error: 'Een of meer geselecteerde serverruimtes behoren niet tot dit bedrijf.',
     };
   }
+
+  if (maxClearance) {
+    const maxRank = CLEARANCE_RANK[maxClearance] ?? 1;
+    const forbidden = matching.find((r) => (CLEARANCE_RANK[r.security_level] ?? 3) > maxRank);
+    if (forbidden) {
+      return {
+        valid: false,
+        error: `Lokaal ${forbidden.room_code} (${forbidden.security_level}) overschrijdt de toegestane clearance (${maxClearance}).`,
+      };
+    }
+  }
+
   return { valid: true, ids: uniqueIds };
 }
+
+/**
+ * POST /api/badgeowners/day-visitor
+ * Laat Security (en Admins) een tijdelijke 1-dagsbezoekersbadge (max 24u) aanmaken:
+ * - Bezoeker van een ander bedrijf in het datacenter ('partner_company'): krijgt dezelfde clearance
+ *   als op de eigen site (afgeleid van bestaande badge of opgegeven partner-clearance).
+ * - Externe bezoeker zonder bedrijfslink ('external'): krijgt ALTIJD de laagste clearance ('standard')
+ *   zodat kritieke infrastructuur en bedrijfsdata beschermd blijven.
+ */
+router.post(
+  '/day-visitor',
+  requireAuth,
+  requireRoles('security', 'superadmin', 'noc_admin'),
+  (req, res) => {
+    const {
+      first_name,
+      last_name,
+      email,
+      password,
+      phone = '',
+      emergency_contact = '',
+      company_id,
+      visitor_origin = 'external',
+      source_badgeowner_id = null,
+      source_company_id = null,
+      clearance_level = 'standard',
+      duration_hours = 8,
+      notes = '',
+      room_ids = [],
+    } = req.body ?? {};
+
+    if (!first_name || !last_name || !email || !company_id) {
+      return res
+        .status(400)
+        .json({ error: 'Voornaam, achternaam, e-mail en doelbedrijf zijn verplicht.' });
+    }
+
+    if (!['partner_company', 'external'].includes(visitor_origin)) {
+      return res
+        .status(400)
+        .json({ error: 'visitor_origin moet partner_company of external zijn.' });
+    }
+
+    const hours = Number(duration_hours);
+    if (!Number.isFinite(hours) || hours < 1 || hours > 24) {
+      return res
+        .status(400)
+        .json({ error: 'Een dagpas moet tussen 1 en maximaal 24 uur geldig zijn.' });
+    }
+
+    const targetCompanyId = Number(company_id);
+    const targetCompany = db.prepare('SELECT id, name FROM companies WHERE id = ?').get(targetCompanyId);
+    if (!targetCompany) {
+      return res.status(404).json({ error: 'Doelbedrijf niet gevonden.' });
+    }
+
+    let resolvedClearance = 'standard';
+    let resolvedSourceCompanyId = null;
+
+    if (visitor_origin === 'external') {
+      // Strenge veiligheidsregel: externe bezoekers krijgen altijd de laagste clearance (standard)
+      resolvedClearance = 'standard';
+    } else {
+      // Bezoeker van een ander bedrijf: neem eigen-site clearance over
+      if (source_badgeowner_id) {
+        const source = db
+          .prepare(
+            `SELECT u.company_id, b.id AS badge_id
+             FROM users u
+             JOIN badges b ON b.user_id = u.id
+             WHERE u.id = ? AND u.role = 'badgeowner'`
+          )
+          .get(Number(source_badgeowner_id));
+
+        if (!source) {
+          return res.status(404).json({ error: 'Geselecteerde medewerker van ander bedrijf niet gevonden.' });
+        }
+        if (source.company_id === targetCompanyId) {
+          return res.status(400).json({
+            error: 'Kies een medewerker van een ander bedrijf dan het te bezoeken bedrijf.',
+          });
+        }
+        resolvedSourceCompanyId = source.company_id;
+        resolvedClearance = computeOwnSiteClearance(source.badge_id);
+      } else {
+        const srcCompId = Number(source_company_id);
+        if (!srcCompId || srcCompId === targetCompanyId) {
+          return res.status(400).json({
+            error: 'Selecteer een ander bedrijf (herkomstbedrijf) voor een inter-company bezoeker.',
+          });
+        }
+        const srcComp = db.prepare('SELECT id FROM companies WHERE id = ?').get(srcCompId);
+        if (!srcComp) {
+          return res.status(404).json({ error: 'Herkomstbedrijf niet gevonden.' });
+        }
+        if (!['standard', 'high', 'critical'].includes(clearance_level)) {
+          return res.status(400).json({ error: 'Ongeldige clearance (standard, high of critical).' });
+        }
+        resolvedSourceCompanyId = srcCompId;
+        resolvedClearance = clearance_level;
+      }
+    }
+
+    const roomCheck = validateCompanyRooms(targetCompanyId, room_ids, resolvedClearance);
+    if (!roomCheck.valid) {
+      return res.status(400).json({ error: roomCheck.error });
+    }
+
+    const validFrom = new Date();
+    const validUntil = new Date(validFrom.getTime() + hours * 60 * 60 * 1000);
+    const visitorPassword = password && String(password).length >= 6 ? String(password) : 'Visitor123!';
+    const hash = bcrypt.hashSync(visitorPassword, 10);
+    const finalUid = generateBadgeUid('DC-VIS');
+
+    const autoNote =
+      visitor_origin === 'external'
+        ? `Dagpas externe bezoeker (laagste clearance: standard). ${String(notes).trim()}`.trim()
+        : `Dagpas partner-bedrijf (eigen-site clearance: ${resolvedClearance}). ${String(notes).trim()}`.trim();
+
+    db.exec('BEGIN');
+    try {
+      const userInfo = db
+        .prepare(
+          `INSERT INTO users (email, password_hash, role, first_name, last_name, phone, emergency_contact, company_id, is_active)
+           VALUES (?, ?, 'badgeowner', ?, ?, ?, ?, ?, 1)`
+        )
+        .run(
+          String(email).trim().toLowerCase(),
+          hash,
+          String(first_name).trim(),
+          String(last_name).trim(),
+          String(phone).trim(),
+          String(emergency_contact).trim(),
+          targetCompanyId
+        );
+
+      const badgeInfo = db
+        .prepare(
+          `INSERT INTO badges (user_id, badge_uid, badge_type, status, clearance_level, visitor_origin, source_company_id, valid_from, valid_until, notes, created_by)
+           VALUES (?, ?, 'temporary', 'active', ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          userInfo.lastInsertRowid,
+          finalUid,
+          resolvedClearance,
+          visitor_origin,
+          resolvedSourceCompanyId,
+          validFrom.toISOString(),
+          validUntil.toISOString(),
+          autoNote,
+          req.user.id
+        );
+
+      const insertAccess = db.prepare(
+        'INSERT INTO badgeowner_room_access (badge_id, server_room_id, granted_by) VALUES (?, ?, ?)'
+      );
+      for (const roomId of roomCheck.ids) {
+        insertAccess.run(badgeInfo.lastInsertRowid, roomId, req.user.id);
+      }
+
+      db.exec('COMMIT');
+
+      const [badgeowner] = fetchBadgeowners({ userId: Number(userInfo.lastInsertRowid) });
+      broadcastEvent(
+        'badgeowner:created',
+        { userId: badgeowner.id, badgeUid: badgeowner.badge.badge_uid, visitor: true },
+        { companyId: targetCompanyId }
+      );
+      return res.status(201).json({ badgeowner });
+    } catch (err) {
+      db.exec('ROLLBACK');
+      if (String(err.message).includes('UNIQUE')) {
+        return res.status(409).json({
+          error: 'Dit e-mailadres is al geregistreerd. Gebruik een uniek e-mailadres voor deze dagpas.',
+        });
+      }
+      throw err;
+    }
+  }
+);
 
 // GET /api/badgeowners - Superadmin, NOC admin, Security (read-only) & Client (eigen company)
 router.get(

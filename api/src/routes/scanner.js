@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, computeEffectiveStatus } from '../db/database.js';
+import { CLEARANCE_RANK, db, computeEffectiveStatus } from '../db/database.js';
 import { requireAuth, requireRoles, requireScannerOrRoles } from '../middleware/auth.js';
 import { broadcastEvent } from '../ws/hub.js';
 
@@ -77,6 +77,11 @@ function evaluateAndLogScan(badgeUidRaw, roomCodeRaw) {
       reason = 'Tijdelijke badge is verlopen';
     } else if (badge.company_id !== room.company_id) {
       reason = 'Serverruimte behoort tot een ander bedrijf';
+    } else if (
+      (CLEARANCE_RANK[badge.clearance_level || 'standard'] ?? 1) <
+      (CLEARANCE_RANK[room.security_level || 'standard'] ?? 1)
+    ) {
+      reason = `Onvoldoende clearance (${badge.clearance_level || 'standard'}) voor ${room.security_level}-lokaal`;
     } else {
       const access = db
         .prepare(
