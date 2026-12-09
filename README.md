@@ -120,6 +120,7 @@ Beveiligde routes vereisen een `Authorization: Bearer <JWT>` header. De scanner-
 | `GET` | `/api/badgeowners` | Query: `?company_id=` | `200`, `401`, `403` | Superadmin, NOC Admin, Security (read-only); Client (eigen company) |
 | `GET` | `/api/badgeowners/:id` | — | `200`, `401`, `403`, `404` | Alle rollen binnen eigen scope |
 | `POST` | `/api/badgeowners` | `{ email, password, first_name, last_name, phone?, emergency_contact?, company_id?, badge_uid?, badge_type, status?, valid_from?, valid_until?, notes?, room_ids[] }` | `201`, `400`, `401`, `403`, `404`, `409` | Superadmin, NOC Admin, Client (eigen company) |
+| `POST` | `/api/badgeowners/day-visitor` | `{ first_name, last_name, email, phone?, company_id, visitor_origin: "partner_company"\|"external", source_badgeowner_id?, source_company_id?, clearance_level?, duration_hours (1-24), notes?, room_ids[] }` | `201`, `400`, `401`, `403`, `404`, `409` | Security, Superadmin, NOC Admin — 1-dagsbezoekersbadge (eigen-site clearance voor ander bedrijf, laagste clearance `standard` voor externe bezoekers) |
 | `PUT` | `/api/badgeowners/:id` | Zelfde velden als `POST` (optioneel) | `200`, `400`, `401`, `403`, `404`, `409` | Superadmin, NOC Admin, Client (eigen company) |
 | `PATCH` | `/api/badgeowners/:id/status` | `{ status }` (`active` \| `suspended` \| `revoked`) | `200`, `400`, `401`, `403`, `404` | Superadmin, NOC Admin, Client (eigen company) |
 | `DELETE` | `/api/badgeowners/:id` | — | `204`, `401`, `403`, `404` | Superadmin, NOC Admin, Client (eigen company) |

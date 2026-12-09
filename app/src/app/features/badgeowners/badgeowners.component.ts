@@ -8,10 +8,32 @@ import {
   BadgeType,
   Badgeowner,
   Company,
+  SecurityLevel,
   ServerRoom,
 } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
 import { ToastService } from '../../core/toast.service';
+
+const CLEARANCE_RANK: Record<SecurityLevel, number> = {
+  standard: 1,
+  high: 2,
+  critical: 3,
+};
+
+interface DayVisitorFormState {
+  visitor_origin: 'external' | 'partner_company';
+  company_id: number;
+  source_badgeowner_id: number | null;
+  source_company_id: number;
+  clearance_level: SecurityLevel;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  duration_hours: number;
+  notes: string;
+  room_ids: number[];
+}
 
 interface BadgeownerFormState {
   email: string;
@@ -45,7 +67,7 @@ interface BadgeownerFormState {
         <h1 class="page-title">Badgeowners</h1>
         <p class="page-subtitle">
           @if (isReadOnly()) {
-            Read-only overzicht voor Security — live gesynchroniseerd via WebSockets
+            Security-overzicht: raadpleeg badgeowners en maak tijdelijke dagpassen aan voor bezoekers
           } @else if (auth.role() === 'client') {
             Beheer langdurige en tijdelijke badgeowners voor {{ auth.user()?.company_name }}
           } @else {
@@ -53,11 +75,18 @@ interface BadgeownerFormState {
           }
         </p>
       </div>
-      @if (!isReadOnly()) {
-        <button type="button" class="btn btn-primary" (click)="openCreateModal()">
-          + Nieuwe badgeowner
-        </button>
-      }
+      <div class="header-btns">
+        @if (canIssueDayVisitor()) {
+          <button type="button" class="btn btn-primary" (click)="openVisitorModal()">
+            + Dagpas bezoeker (24u)
+          </button>
+        }
+        @if (!isReadOnly()) {
+          <button type="button" class="btn" [class.btn-primary]="!canIssueDayVisitor()" (click)="openCreateModal()">
+            + Nieuwe badgeowner
+          </button>
+        }
+      </div>
     </div>
 
     <div class="toolbar">
@@ -158,11 +187,19 @@ interface BadgeownerFormState {
                 </td>
                 <td>
                   <div class="mono badge-uid">{{ bo.badge.badge_uid }}</div>
-                  <div class="mt-4">
+                  <div class="mt-4 badge-tags">
                     @if (bo.badge.badge_type === 'permanent') {
                       <span class="pill pill-info">Langdurig</span>
                     } @else {
                       <span class="pill pill-warn">Tijdelijk</span>
+                    }
+                    @if (bo.badge.visitor_origin === 'external') {
+                      <span class="pill pill-danger">Externe bezoeker</span>
+                    } @else if (bo.badge.visitor_origin === 'partner_company') {
+                      <span class="pill pill-info">Partner ({{ bo.badge.source_company_name }})</span>
+                    }
+                    @if (bo.badge.clearance_level) {
+                      <span class="pill pill-neutral">Clearance: {{ bo.badge.clearance_level }}</span>
                     }
                   </div>
                 </td>
@@ -437,8 +474,234 @@ interface BadgeownerFormState {
         </div>
       </div>
     }
+
+    <!-- Modal: Tijdelijke Dagpas voor Bezoekers (Security & Admins) -->
+    @if (visitorModalOpen()) {
+      <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="vis-modal-title">
+        <div class="modal-panel">
+          <div class="modal-header">
+            <h2 id="vis-modal-title">Dagpas aanmaken voor bezoeker (max. 24u)</h2>
+            <button type="button" class="btn btn-sm" (click)="visitorModalOpen.set(false)">
+              Sluiten
+            </button>
+          </div>
+
+          @if (visitorError()) {
+            <div class="alert alert-error" role="alert">{{ visitorError() }}</div>
+          }
+
+          <form (submit)="saveDayVisitor($event)">
+            <div class="form-grid">
+              <div class="field">
+                <label for="vis-origin">Herkomst bezoeker *</label>
+                <select
+                  id="vis-origin"
+                  [value]="visitorForm().visitor_origin"
+                  (change)="onVisitorOriginChange($any($event.target).value)"
+                >
+                  <option value="external">Externe bezoeker (laagste clearance: standard)</option>
+                  <option value="partner_company">Medewerker ander datacenter-bedrijf (eigen-site clearance)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="vis-target-comp">Te bezoeken bedrijf (doel-site) *</label>
+                <select
+                  id="vis-target-comp"
+                  [value]="visitorForm().company_id"
+                  (change)="onVisitorTargetCompanyChange(+$any($event.target).value)"
+                >
+                  @for (c of companies(); track c.id) {
+                    <option [value]="c.id">{{ c.name }}</option>
+                  }
+                </select>
+              </div>
+
+              @if (visitorForm().visitor_origin === 'partner_company') {
+                <div class="field">
+                  <label for="vis-partner-bo">Kies bestaande badgeowner van ander bedrijf</label>
+                  <select
+                    id="vis-partner-bo"
+                    [value]="visitorForm().source_badgeowner_id ?? ''"
+                    (change)="onPartnerBadgeownerSelected($any($event.target).value)"
+                  >
+                    <option value="">-- Of kies herkomstbedrijf hiernaast --</option>
+                    @for (bo of partnerBadgeownersForVisitor(); track bo.id) {
+                      <option [value]="bo.id">
+                        {{ bo.first_name }} {{ bo.last_name }} ({{ bo.company_name }} · eigen clearance: {{ bo.badge.own_site_clearance }})
+                      </option>
+                    }
+                  </select>
+                </div>
+
+                @if (!visitorForm().source_badgeowner_id) {
+                  <div class="field">
+                    <label for="vis-src-comp">Herkomstbedrijf *</label>
+                    <select
+                      id="vis-src-comp"
+                      [value]="visitorForm().source_company_id"
+                      (change)="patchVisitor({ source_company_id: +$any($event.target).value })"
+                    >
+                      @for (c of otherCompaniesForVisitor(); track c.id) {
+                        <option [value]="c.id">{{ c.name }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  <div class="field">
+                    <label for="vis-clearance">Clearance op eigen site *</label>
+                    <select
+                      id="vis-clearance"
+                      [value]="visitorForm().clearance_level"
+                      (change)="onVisitorClearanceChange($any($event.target).value)"
+                    >
+                      <option value="standard">Standard</option>
+                      <option value="high">High</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                  </div>
+                }
+              }
+
+              <div class="field">
+                <label for="vis-first">Voornaam *</label>
+                <input
+                  id="vis-first"
+                  required
+                  [value]="visitorForm().first_name"
+                  (input)="patchVisitor({ first_name: $any($event.target).value })"
+                />
+              </div>
+
+              <div class="field">
+                <label for="vis-last">Achternaam *</label>
+                <input
+                  id="vis-last"
+                  required
+                  [value]="visitorForm().last_name"
+                  (input)="patchVisitor({ last_name: $any($event.target).value })"
+                />
+              </div>
+
+              <div class="field">
+                <label for="vis-email">E-mailadres (uniek voor dagpas) *</label>
+                <input
+                  id="vis-email"
+                  type="email"
+                  required
+                  placeholder="bezoeker.dagpas@voorbeeld.be"
+                  [value]="visitorForm().email"
+                  (input)="patchVisitor({ email: $any($event.target).value })"
+                />
+              </div>
+
+              <div class="field">
+                <label for="vis-phone">Telefoonnummer</label>
+                <input
+                  id="vis-phone"
+                  [value]="visitorForm().phone"
+                  (input)="patchVisitor({ phone: $any($event.target).value })"
+                />
+              </div>
+
+              <div class="field">
+                <label for="vis-hours">Geldigheidsduur (1–24 uur) *</label>
+                <input
+                  id="vis-hours"
+                  type="number"
+                  min="1"
+                  max="24"
+                  required
+                  [value]="visitorForm().duration_hours"
+                  (input)="patchVisitor({ duration_hours: +$any($event.target).value })"
+                />
+              </div>
+            </div>
+
+            <div class="alert alert-info mt-14">
+              @if (visitorForm().visitor_origin === 'external') {
+                <strong>Beveiligingsregel (externe bezoeker):</strong>
+                Beperkt tot de <strong>laagste clearance (standard)</strong> zodat kritieke servers en
+                bedrijfsdata beschermd blijven.
+              } @else {
+                <strong>Inter-company dagpas:</strong>
+                Deze bezoeker krijgt exact dezelfde clearance als op de eigen site:
+                <strong class="mono">{{ effectiveVisitorClearance() }}</strong>.
+              }
+            </div>
+
+            <div class="field">
+              <label for="vis-notes">Reden van bezoek</label>
+              <input
+                id="vis-notes"
+                placeholder="Bv. Inspectie rackbekabeling onder begeleiding"
+                [value]="visitorForm().notes"
+                (input)="patchVisitor({ notes: $any($event.target).value })"
+              />
+            </div>
+
+            <fieldset class="rooms-fieldset">
+              <legend>
+                Toegestane lokalen voor clearance {{ effectiveVisitorClearance() }}
+                ({{ visitorForm().room_ids.length }} geselecteerd)
+              </legend>
+              @if (visitorTargetRooms().length === 0) {
+                <div class="sub-text">Geen serverruimtes gevonden voor dit bedrijf.</div>
+              } @else {
+                <div class="room-checkbox-grid">
+                  @for (room of visitorTargetRooms(); track room.id) {
+                    <label
+                      class="room-check-card"
+                      [class.room-locked]="!isRoomAllowedForVisitor(room)"
+                    >
+                      <input
+                        type="checkbox"
+                        [disabled]="!isRoomAllowedForVisitor(room)"
+                        [checked]="visitorForm().room_ids.includes(room.id)"
+                        (change)="toggleVisitorRoom(room.id)"
+                      />
+                      <span>
+                        <strong class="mono">{{ room.room_code }}</strong> — {{ room.name }}
+                        <span class="sub-text block">
+                          {{ room.datacenter_code }} · {{ room.hall_name }} ·
+                          <strong>{{ room.security_level }}</strong>
+                          @if (!isRoomAllowedForVisitor(room)) {
+                            — vergrendeld (clearance te laag)
+                          }
+                        </span>
+                      </span>
+                    </label>
+                  }
+                </div>
+              }
+            </fieldset>
+
+            <div class="modal-actions">
+              <button type="button" class="btn" (click)="visitorModalOpen.set(false)">Annuleren</button>
+              <button type="submit" class="btn btn-primary" [disabled]="savingVisitor()">
+                {{ savingVisitor() ? 'Aanmaken...' : 'Dagpas aanmaken' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
   `,
   styles: `
+    .header-btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .room-locked {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
     .owner-cell {
       display: flex;
       align-items: flex-start;
@@ -535,6 +798,54 @@ export class BadgeownersComponent {
   protected readonly formState = signal<BadgeownerFormState>(this.emptyForm());
 
   protected readonly isReadOnly = computed(() => this.auth.role() === 'security');
+  protected readonly canIssueDayVisitor = computed(() =>
+    this.auth.hasRole('security', 'superadmin', 'noc_admin')
+  );
+
+  protected readonly visitorModalOpen = signal(false);
+  protected readonly savingVisitor = signal(false);
+  protected readonly visitorError = signal<string | null>(null);
+  protected readonly visitorForm = signal<DayVisitorFormState>({
+    visitor_origin: 'external',
+    company_id: 0,
+    source_badgeowner_id: null,
+    source_company_id: 0,
+    clearance_level: 'standard',
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    duration_hours: 8,
+    notes: '',
+    room_ids: [],
+  });
+
+  protected readonly otherCompaniesForVisitor = computed(() => {
+    const targetId = this.visitorForm().company_id;
+    return this.companies().filter((c) => c.id !== targetId);
+  });
+
+  protected readonly partnerBadgeownersForVisitor = computed(() => {
+    const targetId = this.visitorForm().company_id;
+    return this.badgeowners().filter(
+      (bo) => bo.company_id !== targetId && bo.badge.visitor_origin !== 'external'
+    );
+  });
+
+  protected readonly effectiveVisitorClearance = computed<SecurityLevel>(() => {
+    const f = this.visitorForm();
+    if (f.visitor_origin === 'external') return 'standard';
+    if (f.source_badgeowner_id) {
+      const bo = this.badgeowners().find((b) => b.id === f.source_badgeowner_id);
+      return bo?.badge.own_site_clearance ?? 'standard';
+    }
+    return f.clearance_level;
+  });
+
+  protected readonly visitorTargetRooms = computed(() => {
+    const targetId = this.visitorForm().company_id;
+    return this.allRooms().filter((r) => r.company_id === targetId);
+  });
 
   protected readonly filteredBadgeowners = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
@@ -587,6 +898,129 @@ export class BadgeownersComponent {
 
   protected readonly statusLabel = badgeStatusLabel;
   protected readonly statusPillClass = badgeStatusPill;
+
+  protected openVisitorModal(): void {
+    this.visitorError.set(null);
+    const targetComp = this.companies()[0]?.id ?? 0;
+    const otherComp = this.companies().find((c) => c.id !== targetComp)?.id ?? 0;
+    this.visitorForm.set({
+      visitor_origin: 'external',
+      company_id: targetComp,
+      source_badgeowner_id: null,
+      source_company_id: otherComp,
+      clearance_level: 'standard',
+      first_name: '',
+      last_name: '',
+      email: '',
+      phone: '',
+      duration_hours: 8,
+      notes: '',
+      room_ids: [],
+    });
+    this.visitorModalOpen.set(true);
+  }
+
+  protected patchVisitor(partial: Partial<DayVisitorFormState>): void {
+    this.visitorForm.update((curr) => ({ ...curr, ...partial }));
+  }
+
+  protected onVisitorOriginChange(origin: 'external' | 'partner_company'): void {
+    this.visitorForm.update((curr) => ({
+      ...curr,
+      visitor_origin: origin,
+      source_badgeowner_id: null,
+      clearance_level: 'standard',
+      room_ids: [],
+    }));
+  }
+
+  protected onVisitorTargetCompanyChange(companyId: number): void {
+    const otherComp = this.companies().find((c) => c.id !== companyId)?.id ?? 0;
+    this.visitorForm.update((curr) => ({
+      ...curr,
+      company_id: companyId,
+      source_badgeowner_id: null,
+      source_company_id: otherComp,
+      room_ids: [],
+    }));
+  }
+
+  protected onPartnerBadgeownerSelected(rawId: string): void {
+    const id = rawId ? Number(rawId) : null;
+    if (!id) {
+      this.patchVisitor({ source_badgeowner_id: null, room_ids: [] });
+      return;
+    }
+    const bo = this.badgeowners().find((b) => b.id === id);
+    if (!bo) return;
+    const dayTag = Date.now().toString().slice(-4);
+    const [local, domain] = bo.email.split('@');
+    this.visitorForm.update((curr) => ({
+      ...curr,
+      source_badgeowner_id: bo.id,
+      source_company_id: bo.company_id,
+      clearance_level: bo.badge.own_site_clearance ?? 'standard',
+      first_name: bo.first_name,
+      last_name: bo.last_name,
+      email: `${local}+dagpas${dayTag}@${domain || 'datacenter.be'}`,
+      phone: bo.phone || '',
+      room_ids: [],
+    }));
+  }
+
+  protected onVisitorClearanceChange(level: SecurityLevel): void {
+    this.visitorForm.update((curr) => ({
+      ...curr,
+      clearance_level: level,
+      room_ids: [],
+    }));
+  }
+
+  protected isRoomAllowedForVisitor(room: ServerRoom): boolean {
+    const allowedRank = CLEARANCE_RANK[this.effectiveVisitorClearance()];
+    return CLEARANCE_RANK[room.security_level] <= allowedRank;
+  }
+
+  protected toggleVisitorRoom(roomId: number): void {
+    this.visitorForm.update((curr) => {
+      const exists = curr.room_ids.includes(roomId);
+      const next = exists
+        ? curr.room_ids.filter((id) => id !== roomId)
+        : [...curr.room_ids, roomId];
+      return { ...curr, room_ids: next };
+    });
+  }
+
+  protected async saveDayVisitor(event: Event): Promise<void> {
+    event.preventDefault();
+    this.visitorError.set(null);
+    const f = this.visitorForm();
+
+    this.savingVisitor.set(true);
+    try {
+      await this.api.post('/badgeowners/day-visitor', {
+        visitor_origin: f.visitor_origin,
+        company_id: f.company_id,
+        source_badgeowner_id: f.visitor_origin === 'partner_company' ? f.source_badgeowner_id : null,
+        source_company_id: f.visitor_origin === 'partner_company' ? f.source_company_id : null,
+        clearance_level: this.effectiveVisitorClearance(),
+        first_name: f.first_name.trim(),
+        last_name: f.last_name.trim(),
+        email: f.email.trim(),
+        phone: f.phone.trim(),
+        duration_hours: f.duration_hours,
+        notes: f.notes.trim(),
+        room_ids: f.room_ids,
+      });
+      this.toast.success('Tijdelijke dagpas aangemaakt.');
+      this.visitorModalOpen.set(false);
+      await this.loadAll();
+    } catch (err) {
+      this.visitorError.set(err instanceof ApiError ? err.message : 'Dagpas aanmaken mislukt.');
+    } finally {
+      this.savingVisitor.set(false);
+    }
+  }
 
   protected openCreateModal(): void {
     this.editingId.set(null);
