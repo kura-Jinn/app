@@ -9,13 +9,18 @@ import {
   ServerRoom,
 } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
+import { ToastService } from '../../core/toast.service';
+
+interface QuickScenario {
+  label: string;
+  badgeUid: string;
+  roomCode: string;
+  tone: 'ok' | 'warn' | 'danger';
+}
 
 /**
- * Entry Point Scanner Simulator & live audit feed.
- * Demonstreert de REST API-endpoints die fysieke datacenter-scanners voeden:
- * - POST /api/scanner/verify (real-time toegangscontrole)
- * - GET  /api/scanner/rooms/:roomCode/authorized (actuele whitelist per deur/lokaal)
- * - GET  /api/scanner/logs (live bijgewerkt via WebSockets)
+ * Entry Point Scanner Simulator & live audit feed met 1-klik testscenario's
+ * en een live traffic simulator voor real-time WebSocket-demonstraties.
  */
 @Component({
   selector: 'app-scanner',
@@ -25,16 +30,54 @@ import { RealtimeService } from '../../core/realtime.service';
       <div>
         <h1 class="page-title">Entry Point Scanner</h1>
         <p class="page-subtitle">
-          Simuleer badge-scans aan een serverruimte-toegangspunt en bekijk live scanner-whitelists
+          Simuleer RFID badge-scans aan een serverruimte-toegangspunt en bekijk live scanner-whitelists
         </p>
       </div>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-live]="realtime.simulationRunning()"
+        [disabled]="togglingSim()"
+        (click)="toggleSimulation()"
+      >
+        <span class="sim-dot" [class.sim-dot-on]="realtime.simulationRunning()" aria-hidden="true"></span>
+        {{ realtime.simulationRunning() ? 'Auto-verkeer stoppen' : 'Auto-verkeer starten' }}
+      </button>
     </div>
+
+    <!-- Sneltest scenario's -->
+    <section class="presets-bar" aria-label="Sneltest scenario's">
+      <span class="presets-label">Sneltest:</span>
+      @for (preset of quickScenarios; track preset.label) {
+        <button
+          type="button"
+          class="preset-pill"
+          [class.preset-ok]="preset.tone === 'ok'"
+          [class.preset-warn]="preset.tone === 'warn'"
+          [class.preset-danger]="preset.tone === 'danger'"
+          [disabled]="scanning()"
+          (click)="runQuickScenario(preset)"
+        >
+          {{ preset.label }}
+        </button>
+      }
+    </section>
 
     <div class="scanner-grid">
       <!-- Simulator paneel -->
       <section class="card" aria-labelledby="scan-sim-heading">
         <div class="card-header">
-          <h2 id="scan-sim-heading" class="card-title">Badge scannen aan toegangspunt</h2>
+          <div class="reader-head">
+            <span class="rfid-ring" [class.rfid-scanning]="scanning()" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M2 12a10 10 0 0 1 20 0" />
+                <path d="M6 12a6 6 0 0 1 12 0" />
+                <circle cx="12" cy="14" r="2" />
+              </svg>
+            </span>
+            <h2 id="scan-sim-heading" class="card-title">RFID Lezer — Toegangspunt</h2>
+          </div>
+          <span class="mono room-pill">{{ selectedRoomCode() || '—' }}</span>
         </div>
 
         <form (submit)="runScan($event)" class="scan-form">
@@ -82,7 +125,7 @@ import { RealtimeService } from '../../core/realtime.service';
           </div>
 
           <button type="submit" class="btn btn-primary" [disabled]="scanning()">
-            {{ scanning() ? 'Verifiëren...' : 'Scan badge' }}
+            {{ scanning() ? 'Verifiëren...' : 'Scan badge aan toegangspunt' }}
           </button>
         </form>
 
@@ -92,16 +135,27 @@ import { RealtimeService } from '../../core/realtime.service';
 
         @if (lastResult(); as res) {
           <div
-            class="scan-result"
+            class="scan-result animate-in"
             [class.result-granted]="res.granted"
             [class.result-denied]="!res.granted"
             role="status"
             aria-live="assertive"
           >
-            <div class="result-banner">
-              {{ res.granted ? 'TOEGANG VERLEEND' : 'TOEGANG GEWEIGERD' }}
+            <div class="result-top">
+              <span class="result-icon" aria-hidden="true">
+                @if (res.granted) {
+                  ✓
+                } @else {
+                  ✕
+                }
+              </span>
+              <div>
+                <div class="result-banner">
+                  {{ res.granted ? 'TOEGANG VERLEEND' : 'TOEGANG GEWEIGERD' }}
+                </div>
+                <div class="result-reason">{{ res.reason }}</div>
+              </div>
             </div>
-            <div class="result-reason">{{ res.reason }}</div>
             <div class="result-details">
               <div><strong>Lokaal:</strong> <span class="mono">{{ res.room.room_code }}</span> ({{ res.room.datacenter_code }} / {{ res.room.hall_name }})</div>
               @if (res.badge) {
@@ -152,7 +206,10 @@ import { RealtimeService } from '../../core/realtime.service';
     <!-- Live Scan Logs -->
     <section class="card mt-20" aria-labelledby="logs-heading">
       <div class="card-header">
-        <h2 id="logs-heading" class="card-title">Live Scanner Audit Log</h2>
+        <div class="reader-head">
+          <h2 id="logs-heading" class="card-title">Live Scanner Audit Log</h2>
+          <span class="pill pill-ok">Real-time</span>
+        </div>
         <span class="sub-text">{{ logs().length }} recente pogingen</span>
       </div>
 
@@ -173,7 +230,7 @@ import { RealtimeService } from '../../core/realtime.service';
             </thead>
             <tbody>
               @for (log of logs(); track log.id) {
-                <tr>
+                <tr class="row-live">
                   <td class="mono">{{ log.scanned_at | date: 'dd/MM HH:mm:ss' }}</td>
                   <td class="mono">{{ log.badge_uid }}</td>
                   <td>{{ log.badgeowner_name || 'Onbekend' }}</td>
@@ -200,11 +257,92 @@ import { RealtimeService } from '../../core/realtime.service';
     </section>
   `,
   styles: `
+    .sim-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .sim-dot-on {
+      background: var(--ok);
+      animation: pulse-ring 1.6s infinite;
+    }
+    .presets-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    .presets-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .preset-pill {
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--bg-subtle);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .preset-pill:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .preset-ok {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+    .preset-warn {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+    .preset-danger {
+      border-color: var(--danger-border);
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
     .scanner-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 20px;
       align-items: start;
+    }
+    .reader-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .rfid-ring {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+    }
+    .rfid-scanning {
+      animation: pulse-ring 1s infinite;
+    }
+    .room-pill {
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-weight: 700;
     }
     .scan-form {
       display: flex;
@@ -220,18 +358,34 @@ import { RealtimeService } from '../../core/realtime.service';
     .scan-result {
       margin-top: 16px;
       padding: 16px;
-      border-radius: 10px;
+      border-radius: 11px;
       border: 1px solid transparent;
     }
+    .result-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .result-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 1.1rem;
+      background: var(--bg-surface);
+      flex-shrink: 0;
+    }
     .result-granted {
-      background: #ecfdf5;
-      border-color: #6ee7b7;
-      color: #065f46;
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
     }
     .result-denied {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #991b1b;
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger);
     }
     .result-banner {
       font-weight: 800;
@@ -239,13 +393,13 @@ import { RealtimeService } from '../../core/realtime.service';
       letter-spacing: 0.04em;
     }
     .result-reason {
-      margin-top: 4px;
+      margin-top: 2px;
       font-weight: 600;
     }
     .result-details {
-      margin-top: 10px;
+      margin-top: 12px;
       padding-top: 10px;
-      border-top: 1px solid rgba(0, 0, 0, 0.1);
+      border-top: 1px solid var(--border);
       font-size: 0.82rem;
       display: flex;
       flex-direction: column;
@@ -255,8 +409,9 @@ import { RealtimeService } from '../../core/realtime.service';
       margin: 0 0 12px;
       padding: 6px 10px;
       border-radius: 6px;
-      background: #f1f5f9;
-      color: #334155;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
       font-size: 0.78rem;
     }
     .wl-list {
@@ -286,7 +441,8 @@ import { RealtimeService } from '../../core/realtime.service';
 })
 export class ScannerComponent {
   private readonly api = inject(ApiService);
-  private readonly realtime = inject(RealtimeService);
+  protected readonly realtime = inject(RealtimeService);
+  private readonly toast = inject(ToastService);
 
   protected readonly rooms = signal<ServerRoom[]>([]);
   protected readonly badgeowners = signal<Badgeowner[]>([]);
@@ -296,8 +452,36 @@ export class ScannerComponent {
   protected readonly selectedRoomCode = signal('');
   protected readonly badgeUid = signal('DC-BDG-1001');
   protected readonly scanning = signal(false);
+  protected readonly togglingSim = signal(false);
   protected readonly scanError = signal<string | null>(null);
   protected readonly lastResult = signal<ScanVerifyResponse | null>(null);
+
+  protected readonly quickScenarios: QuickScenario[] = [
+    {
+      label: 'Geldige scan (Jan @ BRU1-A-101)',
+      badgeUid: 'DC-BDG-1001',
+      roomCode: 'BRU1-A-101',
+      tone: 'ok',
+    },
+    {
+      label: 'Geen recht op lokaal (Jan @ BRU1-B-102)',
+      badgeUid: 'DC-BDG-1001',
+      roomCode: 'BRU1-B-102',
+      tone: 'warn',
+    },
+    {
+      label: 'Verlopen badge (Thomas @ GNT1-A-301)',
+      badgeUid: 'DC-BDG-1003',
+      roomCode: 'GNT1-A-301',
+      tone: 'danger',
+    },
+    {
+      label: 'Geschorste badge (Kevin @ ANT1-B-206)',
+      badgeUid: 'DC-BDG-2002',
+      roomCode: 'ANT1-B-206',
+      tone: 'danger',
+    },
+  ];
 
   constructor() {
     effect(() => {
@@ -310,14 +494,16 @@ export class ScannerComponent {
 
   private async loadAll(): Promise<void> {
     try {
-      const [roomsRes, boRes, logsRes] = await Promise.all([
+      const [roomsRes, boRes, logsRes, simRes] = await Promise.all([
         this.api.get<{ server_rooms: ServerRoom[] }>('/server-rooms'),
         this.api.get<{ badgeowners: Badgeowner[] }>('/badgeowners'),
         this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=40'),
+        this.api.get<{ running: boolean }>('/scanner/simulation'),
       ]);
       this.rooms.set(roomsRes.server_rooms);
       this.badgeowners.set(boRes.badgeowners);
       this.logs.set(logsRes.logs);
+      this.realtime.simulationRunning.set(simRes.running);
 
       if (!this.selectedRoomCode() && roomsRes.server_rooms.length > 0) {
         this.selectedRoomCode.set(roomsRes.server_rooms[0].room_code);
@@ -347,8 +533,19 @@ export class ScannerComponent {
     }
   }
 
+  protected async runQuickScenario(preset: QuickScenario): Promise<void> {
+    this.badgeUid.set(preset.badgeUid);
+    this.selectedRoomCode.set(preset.roomCode);
+    await this.loadWhitelist(preset.roomCode);
+    await this.verifyCurrent();
+  }
+
   protected async runScan(event: Event): Promise<void> {
     event.preventDefault();
+    await this.verifyCurrent();
+  }
+
+  private async verifyCurrent(): Promise<void> {
     this.scanError.set(null);
     const uid = this.badgeUid().trim();
     const roomCode = this.selectedRoomCode().trim();
@@ -365,6 +562,24 @@ export class ScannerComponent {
       this.scanError.set(err instanceof ApiError ? err.message : 'Scan verificatie mislukt.');
     } finally {
       this.scanning.set(false);
+    }
+  }
+
+  protected async toggleSimulation(): Promise<void> {
+    this.togglingSim.set(true);
+    try {
+      const next = !this.realtime.simulationRunning();
+      const res = await this.api.post<{ running: boolean }>('/scanner/simulation', {
+        enabled: next,
+      });
+      this.realtime.simulationRunning.set(res.running);
+      this.toast.success(
+        res.running ? 'Auto-verkeer actief (elke 4,5s een live scan).' : 'Auto-verkeer gestopt.'
+      );
+    } catch (err) {
+      this.toast.error(err instanceof ApiError ? err.message : 'Simulatie schakelen mislukt.');
+    } finally {
+      this.togglingSim.set(false);
     }
   }
 }

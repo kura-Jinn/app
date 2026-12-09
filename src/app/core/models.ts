@@ -148,10 +148,25 @@ export interface AuthorizedRoomWhitelist {
   }>;
 }
 
+export interface DatacenterActivity {
+  code: string;
+  name: string;
+  city: string;
+  rooms_count: number;
+  scans_count: number;
+  granted_count: number;
+}
+
 export interface DashboardResponse {
   role: UserRole;
   stats: Record<string, number | string | null>;
   recent_scans: ScanLog[];
+  datacenter_activity?: DatacenterActivity[];
+  scan_summary?: {
+    granted_count: number;
+    denied_count: number;
+  };
+  simulation_running?: boolean;
 }
 
 export interface ProfileResponse {

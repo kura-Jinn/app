@@ -3,14 +3,20 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { FormField, email, form, required, submit } from '@angular/forms/signals';
 import { ApiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { BadgeInfo, EffectiveBadgeStatus, ProfileResponse, ServerRoom } from '../../core/models';
+import {
+  BadgeInfo,
+  EffectiveBadgeStatus,
+  ProfileResponse,
+  ScanLog,
+  ServerRoom,
+} from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
 import { ToastService } from '../../core/toast.service';
 
 /**
  * Profielpagina voor alle gebruikers, met focus op Badgeowners:
  * - Persoonlijke gegevens aanpassen met Angular 22 Signal Forms
- * - Live weergave van badge-status en toegewezen serverruimtes (read-only voor badgeowner)
+ * - Visuele RFID-toegangsbadge met shimmer, geautoriseerde lokalen en eigen live scanlogs
  */
 @Component({
   selector: 'app-profile',
@@ -107,13 +113,22 @@ import { ToastService } from '../../core/toast.service';
           </div>
 
           <div class="badge-visual">
+            <div class="badge-shimmer" aria-hidden="true"></div>
             <div class="badge-visual-top">
               <span class="badge-org">{{ auth.user()?.company_name }}</span>
               <span class="badge-type-tag">
                 {{ b.badge_type === 'permanent' ? 'LANGDURIG' : 'TIJDELIJK' }}
               </span>
             </div>
-            <div class="badge-visual-uid mono">{{ b.badge_uid }}</div>
+            <div class="badge-mid">
+              <span class="chip-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <rect x="4" y="6" width="16" height="12" rx="2" />
+                  <path d="M9 6v12M15 6v12M4 12h16" />
+                </svg>
+              </span>
+              <div class="badge-visual-uid mono">{{ b.badge_uid }}</div>
+            </div>
             <div class="badge-visual-owner">{{ auth.fullName() }}</div>
             <div class="badge-visual-dates">
               <span>Geldig vanaf: {{ b.valid_from | date: 'dd/MM/yyyy HH:mm' }}</span>
@@ -148,6 +163,23 @@ import { ToastService } from '../../core/toast.service';
               }
             </div>
           }
+
+          @if (myScans().length > 0) {
+            <h3 class="rooms-heading mt-18">Recente scans met mijn badge (Live)</h3>
+            <div class="scans-mini">
+              @for (scan of myScans(); track scan.id) {
+                <div class="scan-mini-row row-live">
+                  <div>
+                    <span class="mono room-code">{{ scan.room_code }}</span>
+                    <span class="room-meta">{{ scan.scanned_at | date: 'dd/MM HH:mm:ss' }}</span>
+                  </div>
+                  <span class="pill" [class]="scan.granted ? 'pill-ok' : 'pill-danger'">
+                    {{ scan.granted ? 'Toegestaan' : 'Geweigerd' }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
         </section>
       }
     </div>
@@ -169,35 +201,60 @@ import { ToastService } from '../../core/toast.service';
       justify-content: flex-end;
     }
     .badge-visual {
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #0b1324 0%, #1e3a8a 58%, #0369a1 100%);
       color: #f8fafc;
-      border-radius: 12px;
-      padding: 20px;
+      border-radius: 14px;
+      padding: 22px;
       margin-bottom: 18px;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.25);
+    }
+    .badge-shimmer {
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+      animation: shimmer-slide 5.5s ease-in-out infinite;
+      pointer-events: none;
     }
     .badge-visual-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 0.78rem;
-      opacity: 0.85;
+      opacity: 0.9;
     }
     .badge-type-tag {
       padding: 2px 8px;
       border-radius: 4px;
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.18);
       font-weight: 700;
       letter-spacing: 0.05em;
     }
-    .badge-visual-uid {
+    .badge-mid {
+      display: flex;
+      align-items: center;
+      gap: 12px;
       margin-top: 16px;
+    }
+    .chip-box {
+      width: 38px;
+      height: 30px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #fde68a, #d97706);
+      color: #78350f;
+      display: grid;
+      place-items: center;
+    }
+    .badge-visual-uid {
       font-size: 1.45rem;
-      font-weight: 700;
+      font-weight: 750;
       letter-spacing: 0.06em;
     }
     .badge-visual-owner {
-      margin-top: 6px;
-      font-size: 1.02rem;
+      margin-top: 8px;
+      font-size: 1.04rem;
       font-weight: 600;
     }
     .badge-visual-dates {
@@ -216,12 +273,17 @@ import { ToastService } from '../../core/toast.service';
       font-size: 0.92rem;
       color: var(--text-primary);
     }
-    .rooms-stack {
+    .mt-18 {
+      margin-top: 18px;
+    }
+    .rooms-stack,
+    .scans-mini {
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
-    .room-item {
+    .room-item,
+    .scan-mini-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -272,12 +334,14 @@ export class ProfileComponent {
 
   protected readonly badge = signal<BadgeInfo | null>(null);
   protected readonly rooms = signal<ServerRoom[]>([]);
+  protected readonly myScans = signal<ScanLog[]>([]);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
     effect(() => {
       this.realtime.profileTick();
+      this.realtime.scansTick();
       void this.loadProfile();
     });
   }
@@ -289,7 +353,11 @@ export class ProfileComponent {
       this.badge.set(res.badge ?? null);
       this.rooms.set(res.rooms ?? []);
 
-      // Overschrijf het formulier enkel als de gebruiker niet actief aan het typen is
+      if (res.user.role === 'badgeowner') {
+        const scansRes = await this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=6');
+        this.myScans.set(scansRes.logs);
+      }
+
       if (!this.profileForm().dirty()) {
         this.profileModel.set({
           first_name: res.user.first_name,
