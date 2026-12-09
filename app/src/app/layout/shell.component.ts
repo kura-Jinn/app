@@ -467,6 +467,11 @@ export class ShellComponent {
       route: '/profile',
       roles: ['superadmin', 'noc_admin', 'security', 'client', 'badgeowner'],
     },
+    {
+      label: 'Mijn Logboek',
+      route: '/logbook',
+      roles: ['badgeowner'],
+    },
   ];
 
   protected readonly visibleLinks = computed(() => {

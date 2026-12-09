@@ -7,7 +7,6 @@ import {
   BadgeInfo,
   EffectiveBadgeStatus,
   ProfileResponse,
-  RoomSession,
   ScanLog,
   ServerRoom,
 } from '../../core/models';
@@ -241,92 +240,6 @@ import { ToastService } from '../../core/toast.service';
         </section>
       }
     </div>
-
-    <!-- Datacenter bezoeklogboek: gebruiker legt uit wat er tijdens elk bezoek uitgevoerd is -->
-    @if (badge() || mySessions().length > 0) {
-      <section class="card logbook-card" aria-labelledby="logbook-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="logbook-heading" class="card-title">Mijn Datacenter Bezoeklogboek</h2>
-            <p class="room-meta">
-              Leg na je bezoek uit welke werken je uitvoerde — zichtbaar voor Admins en Security bij incidentonderzoek
-            </p>
-          </div>
-          <span class="pill pill-info">{{ mySessions().length }} bezoeken</span>
-        </div>
-
-        @if (mySessions().length === 0) {
-          <div class="empty-state">
-            Nog geen datacenter-bezoeken geregistreerd op je badge. Zodra je een lokaal binnenscant, verschijnt je bezoek hier.
-          </div>
-        } @else {
-          <div class="logbook-list">
-            @for (visit of mySessions(); track visit.id) {
-              <article class="logbook-item">
-                <div class="logbook-top">
-                  <div>
-                    <span class="mono room-code">{{ visit.room_code }}</span>
-                    <strong>{{ visit.room_name }}</strong>
-                    <span class="room-meta">
-                      ({{ visit.datacenter_code }} / {{ visit.hall_name }})
-                    </span>
-                  </div>
-                  @if (visit.work_log) {
-                    <span class="pill pill-ok">Verslag ingevuld</span>
-                  } @else {
-                    <span class="pill pill-warn">Nog in te vullen</span>
-                  }
-                </div>
-
-                <div class="logbook-times mono">
-                  <span>Binnen: {{ visit.entered_at | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
-                  <span>
-                    @if (visit.is_active) {
-                      Status: Nu aanwezig
-                    } @else {
-                      Verlaten: {{ visit.exited_at | date: 'dd/MM/yyyy HH:mm:ss' }}
-                    }
-                  </span>
-                  <span>Duur: {{ formatDuration(visit.duration_seconds) }}</span>
-                </div>
-
-                <div class="field">
-                  <label [for]="'worklog-' + visit.id">
-                    Wat heb je uitgevoerd tijdens dit bezoek?
-                  </label>
-                  <textarea
-                    [id]="'worklog-' + visit.id"
-                    rows="2"
-                    maxlength="1500"
-                    placeholder="Bv. Defecte kabel vervangen in rack 4, firmware-update op switch SW-02, visuele controle..."
-                    [value]="logDraft(visit)"
-                    (input)="setLogDraft(visit.id, $any($event.target).value)"
-                  ></textarea>
-                </div>
-
-                <div class="logbook-footer">
-                  <span class="room-meta">
-                    @if (visit.work_log_updated_at) {
-                      Laatst opgeslagen: {{ visit.work_log_updated_at | date: 'dd/MM/yyyy HH:mm' }}
-                    } @else {
-                      Nog niet ingevuld
-                    }
-                  </span>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-primary"
-                    [disabled]="savingLogId() === visit.id || !logDraft(visit).trim()"
-                    (click)="saveWorkLog(visit)"
-                  >
-                    {{ savingLogId() === visit.id ? 'Opslaan...' : 'Verslag opslaan' }}
-                  </button>
-                </div>
-              </article>
-            }
-          </div>
-        }
-      </section>
-    }
   `,
   styles: `
     .profile-grid {
@@ -501,38 +414,6 @@ import { ToastService } from '../../core/toast.service';
       color: var(--text-muted);
       font-size: 0.86rem;
     }
-    .logbook-card {
-      margin-top: 20px;
-    }
-    .logbook-list {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .logbook-item {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-subtle);
-    }
-    .logbook-top,
-    .logbook-footer {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-    .logbook-times {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-    }
   `,
 })
 export class ProfileComponent {
@@ -560,9 +441,6 @@ export class ProfileComponent {
   protected readonly badge = signal<BadgeInfo | null>(null);
   protected readonly rooms = signal<ServerRoom[]>([]);
   protected readonly myScans = signal<ScanLog[]>([]);
-  protected readonly mySessions = signal<RoomSession[]>([]);
-  protected readonly logDrafts = signal<Record<number, string>>({});
-  protected readonly savingLogId = signal<number | null>(null);
   protected readonly saving = signal(false);
   protected readonly uploadingAvatar = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -589,12 +467,8 @@ export class ProfileComponent {
       this.rooms.set(res.rooms ?? []);
 
       if (res.user.role === 'badgeowner') {
-        const [scansRes, sessionsRes] = await Promise.all([
-          this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=6'),
-          this.api.get<{ sessions: RoomSession[] }>('/scanner/my-sessions'),
-        ]);
+        const scansRes = await this.api.get<{ logs: ScanLog[] }>('/scanner/logs?limit=6');
         this.myScans.set(scansRes.logs);
-        this.mySessions.set(sessionsRes.sessions);
       }
 
       if (!this.profileForm().dirty()) {
@@ -725,59 +599,6 @@ export class ProfileComponent {
         this.saving.set(false);
       }
     });
-  }
-
-  protected logDraft(visit: RoomSession): string {
-    const drafts = this.logDrafts();
-    return drafts[visit.id] !== undefined ? drafts[visit.id] : visit.work_log || '';
-  }
-
-  protected setLogDraft(sessionId: number, text: string): void {
-    this.logDrafts.update((curr) => ({ ...curr, [sessionId]: text }));
-  }
-
-  protected async saveWorkLog(visit: RoomSession): Promise<void> {
-    const text = this.logDraft(visit).trim();
-    if (!text) return;
-
-    this.savingLogId.set(visit.id);
-    try {
-      const res = await this.api.patch<{
-        session: { id: number; work_log: string; work_log_updated_at: string };
-      }>(`/scanner/my-sessions/${visit.id}/logbook`, { work_log: text });
-
-      this.mySessions.update((list) =>
-        list.map((item) =>
-          item.id === visit.id
-            ? {
-                ...item,
-                work_log: res.session.work_log,
-                work_log_updated_at: res.session.work_log_updated_at,
-              }
-            : item
-        )
-      );
-      this.logDrafts.update((curr) => {
-        const next = { ...curr };
-        delete next[visit.id];
-        return next;
-      });
-      this.toast.success(`Werkverslag voor ${visit.room_code} opgeslagen.`);
-    } catch (err) {
-      this.toast.error(err instanceof ApiError ? err.message : 'Verslag opslaan mislukt.');
-    } finally {
-      this.savingLogId.set(null);
-    }
-  }
-
-  protected formatDuration(totalSeconds: number): string {
-    const sec = Math.max(0, Math.floor(totalSeconds));
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    if (h > 0) return `${h}u ${m}m ${s}s`;
-    if (m > 0) return `${m}m ${s}s`;
-    return `${s}s`;
   }
 
   protected statusLabel(status: EffectiveBadgeStatus): string {

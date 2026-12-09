@@ -65,6 +65,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/profile/profile.component').then((m) => m.ProfileComponent),
       },
+      {
+        path: 'logbook',
+        canActivate: [roleGuard('badgeowner')],
+        loadComponent: () =>
+          import('./features/logbook/logbook.component').then((m) => m.LogbookComponent),
+      },
     ],
   },
   { path: '**', redirectTo: 'dashboard' },
