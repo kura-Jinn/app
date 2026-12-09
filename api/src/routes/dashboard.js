@@ -172,6 +172,17 @@ router.get('/', requireAuth, (req, res) => {
         )
         .get();
 
+  const activeInRoomsCount = isClient
+    ? db
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM room_sessions rs
+           JOIN server_rooms sr ON sr.id = rs.server_room_id
+           WHERE rs.exited_at IS NULL AND sr.company_id = ?`
+        )
+        .get(companyId).cnt
+    : db.prepare('SELECT COUNT(*) AS cnt FROM room_sessions WHERE exited_at IS NULL').get().cnt;
+
   return res.status(200).json({
     role,
     stats: {
@@ -183,6 +194,7 @@ router.get('/', requireAuth, (req, res) => {
       active_badges: activeBadges,
       temporary_badges: temporaryBadges,
       blocked_or_expired: blockedOrExpired,
+      active_in_rooms: activeInRoomsCount,
     },
     recent_scans: recentScans.map((s) => ({ ...s, granted: Boolean(s.granted) })),
     datacenter_activity: datacenterActivity,
