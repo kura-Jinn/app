@@ -68,26 +68,26 @@ import { ApiError } from '../../core/api.service';
   `,
   styles: `
     .login-page {
+      position: relative;
+      z-index: 1;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px;
-      background-color: #070d19;
-      background-image:
-        radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.28) 0%, transparent 45%),
-        radial-gradient(circle at 82% 80%, rgba(2, 132, 199, 0.22) 0%, transparent 45%),
-        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      background: transparent;
     }
     .login-card {
+      position: relative;
+      overflow: visible;
       width: 100%;
       max-width: 440px;
       background: var(--bg-surface);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 34px 32px;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+      padding: 40px 32px 34px;
+      box-shadow: var(--shadow-md);
       animation: fade-up 0.28s ease-out;
     }
     .brand-row {

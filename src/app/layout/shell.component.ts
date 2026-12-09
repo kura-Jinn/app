@@ -101,15 +101,14 @@ interface NavLinkItem {
             >
               @if (theme.isDark()) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                  <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" />
                 </svg>
-                <span>Licht</span>
+                <span>Winterdag</span>
               } @else {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                 </svg>
-                <span>Donker</span>
+                <span>Winternacht</span>
               }
             </button>
             @if (realtime.onlineCount() > 0) {
@@ -172,17 +171,19 @@ interface NavLinkItem {
   `,
   styles: `
     .shell {
+      position: relative;
+      z-index: 1;
       display: grid;
       grid-template-columns: 262px 1fr;
       min-height: 100vh;
     }
     .sidebar {
-      background: linear-gradient(180deg, #091122 0%, #0f1b33 100%);
+      background: linear-gradient(180deg, var(--bg-sidebar) 0%, var(--bg-sidebar-end) 100%);
       color: var(--text-on-dark);
       display: flex;
       flex-direction: column;
       padding: 20px 14px;
-      border-right: 1px solid rgba(148, 163, 184, 0.14);
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
     }
     .sidebar-brand {
       display: flex;
@@ -234,10 +235,10 @@ interface NavLinkItem {
       transform: translateX(2px);
     }
     .nav-link-active {
-      background: linear-gradient(135deg, #1d4ed8, #1e40af);
+      background: var(--bg-sidebar-active);
       color: #ffffff;
       font-weight: 600;
-      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     }
     .nav-tag {
       font-size: 0.67rem;
