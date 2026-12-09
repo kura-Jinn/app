@@ -13,6 +13,7 @@ export interface User {
   last_name: string;
   phone: string;
   emergency_contact: string;
+  avatar_url?: string | null;
   company_id: number | null;
   company_name: string | null;
   is_active?: boolean | number;
@@ -84,6 +85,7 @@ export interface Badgeowner {
   last_name: string;
   phone: string;
   emergency_contact: string;
+  avatar_url?: string | null;
   company_id: number;
   company_name: string;
   is_active: boolean;

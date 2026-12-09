@@ -444,7 +444,7 @@ textarea {
   color: var(--text-secondary);
 }
 
-/* Avatar initials */
+/* Avatar initials & profile photo */
 .avatar {
   width: 34px;
   height: 34px;
@@ -457,6 +457,14 @@ textarea {
   background: linear-gradient(135deg, #1d4ed8, #0284c7);
   flex-shrink: 0;
   letter-spacing: 0.03em;
+  overflow: hidden;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 /* Buttons */

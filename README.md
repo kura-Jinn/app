@@ -96,6 +96,8 @@ Beveiligde routes vereisen een `Authorization: Bearer <JWT>` header. De scanner-
 | `POST` | `/api/auth/login` | `{ email, password }` | `200`, `400`, `401`, `403` | Publiek |
 | `GET` | `/api/auth/me` | — | `200`, `401` | Elke ingelogde gebruiker |
 | `PATCH` | `/api/auth/me` | `{ first_name?, last_name?, email?, phone?, emergency_contact?, password? }` | `200`, `400`, `401`, `409` | Elke ingelogde gebruiker (primair Badgeowner) |
+| `PUT` | `/api/auth/me/avatar` | `{ avatar_url }` (`data:image/jpeg\|png\|webp;base64,...`) | `200`, `400`, `401` | Elke ingelogde gebruiker — profielfoto uploaden (camera/galerij) |
+| `DELETE` | `/api/auth/me/avatar` | — | `204`, `401` | Elke ingelogde gebruiker — profielfoto verwijderen |
 | `GET` | `/api/dashboard` | — | `200`, `401` | Alle rollen (rolspecifieke cijfers & recente scans) |
 | `GET` | `/api/companies` | — | `200`, `401`, `403` | Superadmin, NOC Admin, Security (alle); Client (eigen company) |
 | `POST` | `/api/companies` | `{ name, vat_number, contact_email, phone? }` | `201`, `400`, `401`, `403`, `409` | Superadmin |

@@ -58,6 +58,7 @@ export function initSchema() {
       last_name TEXT NOT NULL,
       phone TEXT NOT NULL DEFAULT '',
       emergency_contact TEXT NOT NULL DEFAULT '',
+      avatar_url TEXT DEFAULT NULL,
       company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -103,6 +104,12 @@ export function initSchema() {
       scanned_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Idempotente migratie voor bestaande lokale databases zonder avatar_url kolom
+  const userCols = db.prepare('PRAGMA table_info(users)').all();
+  if (!userCols.some((c) => c.name === 'avatar_url')) {
+    db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT NULL');
+  }
 }
 
 export function computeEffectiveStatus(badge) {

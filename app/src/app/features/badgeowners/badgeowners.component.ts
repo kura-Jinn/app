@@ -136,14 +136,25 @@ interface BadgeownerFormState {
             @for (bo of filteredBadgeowners(); track bo.id) {
               <tr>
                 <td>
-                  <div class="owner-name">{{ bo.first_name }} {{ bo.last_name }}</div>
-                  <div class="sub-text">{{ bo.email }}</div>
-                  @if (bo.phone) {
-                    <div class="sub-text">Tel: {{ bo.phone }}</div>
-                  }
-                  @if (bo.emergency_contact) {
-                    <div class="sub-text">Nood: {{ bo.emergency_contact }}</div>
-                  }
+                  <div class="owner-cell">
+                    <span class="avatar" aria-hidden="true">
+                      @if (bo.avatar_url) {
+                        <img class="avatar-img" [src]="bo.avatar_url" alt="" />
+                      } @else {
+                        {{ bo.first_name.charAt(0) }}{{ bo.last_name.charAt(0) }}
+                      }
+                    </span>
+                    <div>
+                      <div class="owner-name">{{ bo.first_name }} {{ bo.last_name }}</div>
+                      <div class="sub-text">{{ bo.email }}</div>
+                      @if (bo.phone) {
+                        <div class="sub-text">Tel: {{ bo.phone }}</div>
+                      }
+                      @if (bo.emergency_contact) {
+                        <div class="sub-text">Nood: {{ bo.emergency_contact }}</div>
+                      }
+                    </div>
+                  </div>
                 </td>
                 <td>
                   <div class="mono badge-uid">{{ bo.badge.badge_uid }}</div>
@@ -428,6 +439,11 @@ interface BadgeownerFormState {
     }
   `,
   styles: `
+    .owner-cell {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
     .owner-name {
       font-weight: 600;
       color: var(--text-primary);

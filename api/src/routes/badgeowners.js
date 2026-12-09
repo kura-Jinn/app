@@ -34,7 +34,7 @@ function fetchBadgeowners({ companyId = null, userId = null } = {}) {
   const rows = db
     .prepare(
       `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.emergency_contact,
-              u.company_id, u.is_active, u.created_at, u.updated_at,
+              u.avatar_url, u.company_id, u.is_active, u.created_at, u.updated_at,
               c.name AS company_name,
               b.id AS badge_id, b.badge_uid, b.badge_type, b.status AS badge_status,
               b.valid_from, b.valid_until, b.notes
@@ -65,6 +65,7 @@ function fetchBadgeowners({ companyId = null, userId = null } = {}) {
     last_name: row.last_name,
     phone: row.phone,
     emergency_contact: row.emergency_contact,
+    avatar_url: row.avatar_url ?? null,
     company_id: row.company_id,
     company_name: row.company_name,
     is_active: Boolean(row.is_active),

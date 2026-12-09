@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormField, email, form, required, submit } from '@angular/forms/signals';
 import { ApiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -15,8 +15,9 @@ import { ToastService } from '../../core/toast.service';
 
 /**
  * Profielpagina voor alle gebruikers, met focus op Badgeowners:
+ * - Profielfoto wijzigen via telefoongalerij of camera (automatisch bijgesneden & gecomprimeerd)
  * - Persoonlijke gegevens aanpassen met Angular 22 Signal Forms
- * - Visuele RFID-toegangsbadge met shimmer, geautoriseerde lokalen en eigen live scanlogs
+ * - Visuele RFID-toegangsbadge met pasfoto, geautoriseerde lokalen en eigen live scanlogs
  */
 @Component({
   selector: 'app-profile',
@@ -26,7 +27,7 @@ import { ToastService } from '../../core/toast.service';
       <div>
         <h1 class="page-title">Mijn Profiel &amp; Toegangsbadge</h1>
         <p class="page-subtitle">
-          Beheer je persoonlijke gegevens — wijzigingen worden direct gesynchroniseerd via WebSockets
+          Beheer je profielfoto en persoonlijke gegevens — wijzigingen worden live gesynchroniseerd
         </p>
       </div>
     </div>
@@ -34,7 +35,60 @@ import { ToastService } from '../../core/toast.service';
     <div class="profile-grid">
       <section class="card" aria-labelledby="personal-form-heading">
         <div class="card-header">
-          <h2 id="personal-form-heading" class="card-title">Persoonlijke gegevens aanpassen</h2>
+          <h2 id="personal-form-heading" class="card-title">Persoonlijke gegevens</h2>
+        </div>
+
+        <!-- Profielfoto sectie (galerij + camera voor gsm/desktop) -->
+        <div class="avatar-panel">
+          <div class="avatar avatar-lg">
+            @if (auth.user()?.avatar_url; as avatar) {
+              <img class="avatar-img" [src]="avatar" [alt]="'Profielfoto van ' + auth.fullName()" />
+            } @else {
+              <span>{{ userInitials() }}</span>
+            }
+          </div>
+
+          <div class="avatar-controls">
+            <div class="avatar-title">Profielfoto</div>
+            <p class="avatar-hint">
+              Kies een foto uit je galerij of neem er meteen één met je telefooncamera.
+            </p>
+            <div class="avatar-btns">
+              <label class="btn btn-sm btn-primary file-btn" [class.btn-disabled]="uploadingAvatar()">
+                <input
+                  type="file"
+                  accept="image/*"
+                  class="sr-only"
+                  [disabled]="uploadingAvatar()"
+                  (change)="onAvatarSelected($event)"
+                />
+                {{ uploadingAvatar() ? 'Verwerken...' : 'Kies uit galerij' }}
+              </label>
+
+              <label class="btn btn-sm file-btn" [class.btn-disabled]="uploadingAvatar()">
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  class="sr-only"
+                  [disabled]="uploadingAvatar()"
+                  (change)="onAvatarSelected($event)"
+                />
+                Foto nemen (camera)
+              </label>
+
+              @if (auth.user()?.avatar_url) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  [disabled]="uploadingAvatar()"
+                  (click)="removeAvatar()"
+                >
+                  Verwijderen
+                </button>
+              }
+            </div>
+          </div>
         </div>
 
         @if (error()) {
@@ -120,16 +174,19 @@ import { ToastService } from '../../core/toast.service';
                 {{ b.badge_type === 'permanent' ? 'LANGDURIG' : 'TIJDELIJK' }}
               </span>
             </div>
-            <div class="badge-mid">
-              <span class="chip-box" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <rect x="4" y="6" width="16" height="12" rx="2" />
-                  <path d="M9 6v12M15 6v12M4 12h16" />
-                </svg>
-              </span>
-              <div class="badge-visual-uid mono">{{ b.badge_uid }}</div>
+            <div class="badge-identity">
+              <div class="avatar badge-photo">
+                @if (auth.user()?.avatar_url; as avatar) {
+                  <img class="avatar-img" [src]="avatar" alt="" />
+                } @else {
+                  <span>{{ userInitials() }}</span>
+                }
+              </div>
+              <div>
+                <div class="badge-visual-uid mono">{{ b.badge_uid }}</div>
+                <div class="badge-visual-owner">{{ auth.fullName() }}</div>
+              </div>
             </div>
-            <div class="badge-visual-owner">{{ auth.fullName() }}</div>
             <div class="badge-visual-dates">
               <span>Geldig vanaf: {{ b.valid_from | date: 'dd/MM/yyyy HH:mm' }}</span>
               <span>
@@ -191,6 +248,58 @@ import { ToastService } from '../../core/toast.service';
       gap: 20px;
       align-items: start;
     }
+    .avatar-panel {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px;
+      margin-bottom: 18px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+    }
+    .avatar-lg {
+      width: 72px;
+      height: 72px;
+      font-size: 1.45rem;
+      border: 2px solid var(--border-strong);
+    }
+    .avatar-controls {
+      min-width: 0;
+      flex: 1;
+    }
+    .avatar-title {
+      font-weight: 650;
+      font-size: 0.92rem;
+    }
+    .avatar-hint {
+      margin: 2px 0 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+    .avatar-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .file-btn {
+      position: relative;
+    }
+    .btn-disabled {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
     .profile-form {
       display: flex;
       flex-direction: column;
@@ -232,29 +341,26 @@ import { ToastService } from '../../core/toast.service';
       font-weight: 700;
       letter-spacing: 0.05em;
     }
-    .badge-mid {
+    .badge-identity {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       margin-top: 16px;
     }
-    .chip-box {
-      width: 38px;
-      height: 30px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, #fde68a, #d97706);
-      color: #78350f;
-      display: grid;
-      place-items: center;
+    .badge-photo {
+      width: 56px;
+      height: 56px;
+      font-size: 1.15rem;
+      border: 2px solid rgba(255, 255, 255, 0.55);
     }
     .badge-visual-uid {
-      font-size: 1.45rem;
+      font-size: 1.38rem;
       font-weight: 750;
       letter-spacing: 0.06em;
     }
     .badge-visual-owner {
-      margin-top: 8px;
-      font-size: 1.04rem;
+      margin-top: 3px;
+      font-size: 1.02rem;
       font-weight: 600;
     }
     .badge-visual-dates {
@@ -336,7 +442,14 @@ export class ProfileComponent {
   protected readonly rooms = signal<ServerRoom[]>([]);
   protected readonly myScans = signal<ScanLog[]>([]);
   protected readonly saving = signal(false);
+  protected readonly uploadingAvatar = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  protected readonly userInitials = computed(() => {
+    const u = this.auth.user();
+    if (!u) return '?';
+    return `${u.first_name.charAt(0)}${u.last_name.charAt(0)}`.toUpperCase();
+  });
 
   constructor() {
     effect(() => {
@@ -371,6 +484,85 @@ export class ProfileComponent {
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : 'Fout bij laden van profiel.');
     }
+  }
+
+  protected async onAvatarSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.toast.error('Kies een geldig afbeeldingsbestand (JPEG, PNG of WebP).');
+      return;
+    }
+
+    this.uploadingAvatar.set(true);
+    this.error.set(null);
+    try {
+      const dataUrl = await this.compressToSquareJpeg(file, 256);
+      const res = await this.api.put<ProfileResponse>('/auth/me/avatar', {
+        avatar_url: dataUrl,
+      });
+      this.auth.updateLocalUser(res.user);
+      this.toast.success('Profielfoto opgeslagen.');
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Kon de afbeelding niet verwerken. Probeer een andere foto.';
+      this.toast.error(msg);
+    } finally {
+      this.uploadingAvatar.set(false);
+    }
+  }
+
+  protected async removeAvatar(): Promise<void> {
+    this.uploadingAvatar.set(true);
+    try {
+      await this.api.delete('/auth/me/avatar');
+      const curr = this.auth.user();
+      if (curr) {
+        this.auth.updateLocalUser({ ...curr, avatar_url: null });
+      }
+      this.toast.success('Profielfoto verwijderd.');
+    } catch (err) {
+      this.toast.error(err instanceof ApiError ? err.message : 'Verwijderen mislukt.');
+    } finally {
+      this.uploadingAvatar.set(false);
+    }
+  }
+
+  /**
+   * Snijdt een foto van telefoon/galerij vierkant bij (center-crop) en comprimeert naar 256x256 JPEG.
+   */
+  private compressToSquareJpeg(file: File, size: number): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Bestand lezen mislukt.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Afbeelding laden mislukt.'));
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas niet ondersteund.'));
+            return;
+          }
+
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   protected async onSave(event: Event): Promise<void> {
