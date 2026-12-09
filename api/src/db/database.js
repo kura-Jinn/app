@@ -111,14 +111,24 @@ export function initSchema() {
       server_room_id INTEGER NOT NULL REFERENCES server_rooms(id) ON DELETE CASCADE,
       entered_at TEXT NOT NULL,
       exited_at TEXT DEFAULT NULL,
-      duration_seconds INTEGER DEFAULT NULL
+      duration_seconds INTEGER DEFAULT NULL,
+      work_log TEXT NOT NULL DEFAULT '',
+      work_log_updated_at TEXT DEFAULT NULL
     );
   `);
 
-  // Idempotente migratie voor bestaande lokale databases zonder avatar_url kolom
+  // Idempotente migratie voor bestaande lokale databases
   const userCols = db.prepare('PRAGMA table_info(users)').all();
   if (!userCols.some((c) => c.name === 'avatar_url')) {
     db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT NULL');
+  }
+
+  const sessionCols = db.prepare('PRAGMA table_info(room_sessions)').all();
+  if (!sessionCols.some((c) => c.name === 'work_log')) {
+    db.exec("ALTER TABLE room_sessions ADD COLUMN work_log TEXT NOT NULL DEFAULT ''");
+  }
+  if (!sessionCols.some((c) => c.name === 'work_log_updated_at')) {
+    db.exec('ALTER TABLE room_sessions ADD COLUMN work_log_updated_at TEXT DEFAULT NULL');
   }
 }
 
