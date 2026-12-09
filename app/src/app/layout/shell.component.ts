@@ -184,6 +184,10 @@ interface NavLinkItem {
       min-height: 100vh;
     }
     .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
       background: linear-gradient(180deg, var(--bg-sidebar) 0%, var(--bg-sidebar-end) 100%);
       color: var(--text-on-dark);
       display: flex;
@@ -410,6 +414,9 @@ interface NavLinkItem {
         grid-template-columns: 1fr;
       }
       .sidebar {
+        position: static;
+        height: auto;
+        overflow: visible;
         padding: 14px;
       }
       .nav-list {
