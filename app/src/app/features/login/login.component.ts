@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { FormField, email, form, required, submit } from '@angular/forms/signals';
 import { AuthService } from '../../core/auth.service';
 import { ApiError } from '../../core/api.service';
+import { ThemeService } from '../../core/theme.service';
 
 /**
  * Loginpagina gebouwd met Angular 22 Signal Forms (zonder RxJS).
@@ -13,6 +14,26 @@ import { ApiError } from '../../core/api.service';
   imports: [FormField],
   template: `
     <main class="login-page">
+      <button
+        type="button"
+        class="btn btn-sm theme-corner-btn"
+        [attr.aria-pressed]="theme.isDark()"
+        [title]="theme.isDark() ? 'Schakel naar licht winterthema' : 'Schakel naar donker nachtthema'"
+        (click)="theme.toggle()"
+      >
+        @if (theme.isDark()) {
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" />
+          </svg>
+          <span>Winterdag</span>
+        } @else {
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <span>Winternacht</span>
+        }
+      </button>
+
       <section class="login-card" aria-labelledby="login-heading">
         <div class="brand-row">
           <div class="brand-mark" aria-hidden="true">DC</div>
@@ -77,6 +98,13 @@ import { ApiError } from '../../core/api.service';
       padding: 24px;
       background: transparent;
     }
+    .theme-corner-btn {
+      position: fixed;
+      top: 18px;
+      right: 20px;
+      z-index: 10;
+      backdrop-filter: blur(8px);
+    }
     .login-card {
       position: relative;
       overflow: visible;
@@ -135,6 +163,7 @@ import { ApiError } from '../../core/api.service';
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly theme = inject(ThemeService);
 
   protected readonly credentials = signal({ email: '', password: '' });
   protected readonly loginForm = form(this.credentials, (path) => {
