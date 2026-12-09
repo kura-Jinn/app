@@ -341,27 +341,52 @@ export function seedIfEmpty() {
  */
 export function seedRoomSessionsIfEmpty() {
   const existing = db.prepare('SELECT COUNT(*) AS cnt FROM room_sessions').get().cnt;
-  if (existing > 0) return;
+  if (existing > 0) {
+    // Vul een eerste voorbeeldverslag in als er nog geen enkel logboek is ingevuld
+    const filled = db
+      .prepare("SELECT COUNT(*) AS cnt FROM room_sessions WHERE work_log != ''")
+      .get().cnt;
+    if (filled === 0) {
+      db.prepare(
+        `UPDATE room_sessions
+         SET work_log = ?, work_log_updated_at = COALESCE(exited_at, datetime('now'))
+         WHERE id = (SELECT id FROM room_sessions WHERE exited_at IS NOT NULL ORDER BY id ASC LIMIT 1)`
+      ).run('Defecte SFP+ uplink module op core-switch SW-02 vervangen en redundantie getest.');
+    }
+    return;
+  }
 
   const findBadge = db.prepare('SELECT id, user_id FROM badges WHERE badge_uid = ?');
   const findRoom = db.prepare('SELECT id FROM server_rooms WHERE room_code = ?');
   const insertSession = db.prepare(
-    `INSERT INTO room_sessions (badge_id, user_id, server_room_id, entered_at, exited_at, duration_seconds)
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO room_sessions (badge_id, user_id, server_room_id, entered_at, exited_at, duration_seconds, work_log, work_log_updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
   const now = Date.now();
   const minsAgo = (m) => new Date(now - m * 60 * 1000).toISOString();
 
   const samples = [
-    // Afgerond bezoek 1: Jan Peeters in BRU1-A-101 (47m 15s)
-    { uid: 'DC-BDG-1001', room: 'BRU1-A-101', enterMin: 185, exitMin: 137.75 },
-    // Afgerond bezoek 2: Lisa Janssens in ANT1-A-205 (32m 40s)
-    { uid: 'DC-BDG-2001', room: 'ANT1-A-205', enterMin: 120, exitMin: 87.33 },
-    // Afgerond bezoek 3: Anouk Claes in GNT1-A-305 (1u 12m)
-    { uid: 'DC-BDG-3001', room: 'GNT1-A-305', enterMin: 95, exitMin: 23 },
-    // Actief bezoek (nog steeds aanwezig): Sofie Vermeulen in BRU1-B-102 (18 min geleden binnengekomen)
-    { uid: 'DC-BDG-1002', room: 'BRU1-B-102', enterMin: 18, exitMin: null },
+    // Afgerond bezoek 1: Jan Peeters in BRU1-A-101 (met ingevuld werkverslag)
+    {
+      uid: 'DC-BDG-1001',
+      room: 'BRU1-A-101',
+      enterMin: 185,
+      exitMin: 137.75,
+      workLog: 'Defecte SFP+ uplink module op core-switch SW-02 vervangen en redundantie getest.',
+    },
+    // Afgerond bezoek 2: Lisa Janssens in ANT1-A-205 (nog in te vullen)
+    { uid: 'DC-BDG-2001', room: 'ANT1-A-205', enterMin: 120, exitMin: 87.33, workLog: '' },
+    // Afgerond bezoek 3: Anouk Claes in GNT1-A-305 (met ingevuld werkverslag)
+    {
+      uid: 'DC-BDG-3001',
+      room: 'GNT1-A-305',
+      enterMin: 95,
+      exitMin: 23,
+      workLog: 'Q4 firmware-update op storage nodes 01-04 uitgevoerd en RAID-status geverifieerd.',
+    },
+    // Actief bezoek (nog steeds aanwezig): Sofie Vermeulen in BRU1-B-102
+    { uid: 'DC-BDG-1002', room: 'BRU1-B-102', enterMin: 18, exitMin: null, workLog: '' },
   ];
 
   for (const s of samples) {
@@ -372,7 +397,8 @@ export function seedRoomSessionsIfEmpty() {
     const exitedAt = s.exitMin !== null ? minsAgo(s.exitMin) : null;
     const duration =
       exitedAt !== null ? Math.max(1, Math.round((s.enterMin - s.exitMin) * 60)) : null;
-    insertSession.run(b.id, b.user_id, r.id, enteredAt, exitedAt, duration);
+    const updatedAt = s.workLog ? exitedAt : null;
+    insertSession.run(b.id, b.user_id, r.id, enteredAt, exitedAt, duration, s.workLog, updatedAt);
   }
 }
 

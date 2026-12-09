@@ -144,17 +144,18 @@ import { ToastService } from '../../core/toast.service';
             <th>Binnengekomen</th>
             <th>Verlaten</th>
             <th>Verblijfsduur</th>
+            <th>Uitgevoerd werk (Logboek)</th>
             <th>Actie</th>
           </tr>
         </thead>
         <tbody>
           @if (loading() && sessions().length === 0) {
             <tr>
-              <td colspan="7" class="empty-state">Bezoeklog laden...</td>
+              <td colspan="8" class="empty-state">Bezoeklog laden...</td>
             </tr>
           } @else if (filteredSessions().length === 0) {
             <tr>
-              <td colspan="7" class="empty-state">
+              <td colspan="8" class="empty-state">
                 Geen ruimtebezoeken gevonden voor deze criteria.
               </td>
             </tr>
@@ -220,6 +221,18 @@ import { ToastService } from '../../core/toast.service';
                   <span class="mono duration-badge" [class.duration-live]="s.is_active">
                     {{ formatDuration(liveDurationSeconds(s)) }}
                   </span>
+                </td>
+                <td class="worklog-cell">
+                  @if (s.work_log) {
+                    <div class="worklog-text">{{ s.work_log }}</div>
+                    @if (s.work_log_updated_at) {
+                      <div class="sub-text">
+                        Bijgewerkt: {{ s.work_log_updated_at | date: 'dd/MM HH:mm' }}
+                      </div>
+                    }
+                  } @else {
+                    <span class="pill pill-warn">Nog niet ingevuld</span>
+                  }
                 </td>
                 <td>
                   @if (s.is_active) {
@@ -300,6 +313,15 @@ import { ToastService } from '../../core/toast.service';
       border-color: var(--ok-border);
       color: var(--ok);
     }
+    .worklog-cell {
+      max-width: 280px;
+    }
+    .worklog-text {
+      font-size: 0.84rem;
+      line-height: 1.4;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
   `,
 })
 export class VisitsComponent {
@@ -341,7 +363,7 @@ export class VisitsComponent {
       if (status === 'active' && !s.is_active) return false;
       if (status === 'completed' && s.is_active) return false;
       if (!q) return true;
-      const hay = `${s.badgeowner_name} ${s.badgeowner_email ?? ''} ${s.badge_uid} ${s.company_name} ${s.room_code} ${s.room_name} ${s.datacenter_code}`.toLowerCase();
+      const hay = `${s.badgeowner_name} ${s.badgeowner_email ?? ''} ${s.badge_uid} ${s.company_name} ${s.room_code} ${s.room_name} ${s.datacenter_code} ${s.work_log ?? ''}`.toLowerCase();
       return hay.includes(q);
     });
   });

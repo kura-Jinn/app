@@ -173,6 +173,8 @@ export interface RoomSession {
   exited_at: string | null;
   duration_seconds: number;
   is_active: boolean;
+  work_log: string;
+  work_log_updated_at?: string | null;
 }
 
 export interface RoomSessionsResponse {

@@ -311,6 +311,7 @@ router.get(
     const rows = db
       .prepare(
         `SELECT rs.id, rs.entered_at, rs.exited_at, rs.duration_seconds,
+                rs.work_log, rs.work_log_updated_at,
                 b.badge_uid, b.badge_type,
                 u.id AS user_id, u.first_name || ' ' || u.last_name AS badgeowner_name,
                 u.email AS badgeowner_email, u.phone AS badgeowner_phone,
@@ -421,6 +422,111 @@ router.post(
     });
   }
 );
+
+/**
+ * GET /api/scanner/my-sessions
+ * Haalt de eigen datacenter-ruimtebezoeken van de ingelogde gebruiker op voor het werklogboek.
+ */
+router.get('/my-sessions', requireAuth, (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT rs.id, rs.entered_at, rs.exited_at, rs.duration_seconds,
+              rs.work_log, rs.work_log_updated_at,
+              b.badge_uid, b.badge_type,
+              u.id AS user_id, u.first_name || ' ' || u.last_name AS badgeowner_name,
+              c.name AS company_name,
+              sr.id AS server_room_id, sr.room_code, sr.name AS room_name,
+              h.name AS hall_name,
+              d.code AS datacenter_code, d.name AS datacenter_name
+       FROM room_sessions rs
+       JOIN badges b ON b.id = rs.badge_id
+       JOIN users u ON u.id = rs.user_id
+       JOIN companies c ON c.id = u.company_id
+       JOIN server_rooms sr ON sr.id = rs.server_room_id
+       JOIN halls h ON h.id = sr.hall_id
+       JOIN datacenters d ON d.id = h.datacenter_id
+       WHERE rs.user_id = ?
+       ORDER BY (rs.exited_at IS NULL) DESC, rs.entered_at DESC
+       LIMIT 100`
+    )
+    .all(req.user.id);
+
+  const nowMs = Date.now();
+  const sessions = rows.map((r) => {
+    const isActive = r.exited_at === null;
+    const elapsedSeconds = isActive
+      ? Math.max(1, Math.round((nowMs - new Date(r.entered_at).getTime()) / 1000))
+      : r.duration_seconds;
+    return {
+      ...r,
+      is_active: isActive,
+      duration_seconds: elapsedSeconds,
+    };
+  });
+
+  return res.status(200).json({ sessions });
+});
+
+/**
+ * PATCH /api/scanner/my-sessions/:id/logbook
+ * Laat een gebruiker (badgeowner) na/tijdens een bezoek toelichten welke werken zijn uitgevoerd.
+ * Eigendomscontrole wordt strikt in SQL afgedwongen via WHERE id = ? AND user_id = ?.
+ */
+router.patch('/my-sessions/:id/logbook', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const rawLog = req.body?.work_log;
+  if (typeof rawLog !== 'string') {
+    return res.status(400).json({ error: 'work_log tekst is verplicht.' });
+  }
+
+  const workLog = rawLog.trim();
+  if (workLog.length === 0) {
+    return res.status(400).json({ error: 'Beschrijf kort welke werkzaamheden je hebt uitgevoerd.' });
+  }
+  if (workLog.length > 1500) {
+    return res.status(400).json({ error: 'Logboeknotitie mag maximaal 1500 tekens bevatten.' });
+  }
+
+  // Strikt eigendom afdwingen in de WHERE-clausule (AND user_id = ?)
+  const existing = db
+    .prepare(
+      `SELECT rs.id, b.badge_uid, sr.room_code
+       FROM room_sessions rs
+       JOIN badges b ON b.id = rs.badge_id
+       JOIN server_rooms sr ON sr.id = rs.server_room_id
+       WHERE rs.id = ? AND rs.user_id = ?`
+    )
+    .get(id, req.user.id);
+
+  if (!existing) {
+    return res.status(404).json({ error: 'Ruimtebezoek niet gevonden voor jouw account.' });
+  }
+
+  const updatedAt = new Date().toISOString();
+  db.prepare(
+    'UPDATE room_sessions SET work_log = ?, work_log_updated_at = ? WHERE id = ? AND user_id = ?'
+  ).run(workLog, updatedAt, id, req.user.id);
+
+  // Breng Admins, Security én de eigen gebruiker direct op de hoogte via WebSocket
+  broadcastEvent(
+    'session:updated',
+    {
+      sessionId: id,
+      badge_uid: existing.badge_uid,
+      room_code: existing.room_code,
+      action: 'logbook',
+    },
+    { roles: ['superadmin', 'security', 'noc_admin', 'badgeowner'], userId: req.user.id }
+  );
+
+  return res.status(200).json({
+    session: {
+      id,
+      work_log: workLog,
+      work_log_updated_at: updatedAt,
+    },
+  });
+});
 
 /**
  * POST /api/scanner/verify

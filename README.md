@@ -126,8 +126,10 @@ Beveiligde routes vereisen een `Authorization: Bearer <JWT>` header. De scanner-
 | `POST` | `/api/scanner/verify` | `{ badge_uid, room_code }` | `200`, `400`, `401`, `403`, `404` | Scanner (`x-scanner-key`) of Superadmin, NOC Admin, Security |
 | `GET` | `/api/scanner/rooms/:roomCode/authorized` | — | `200`, `401`, `403`, `404` | Scanner (`x-scanner-key`) of Superadmin, NOC Admin, Security |
 | `GET` | `/api/scanner/logs` | Query: `?limit=` | `200`, `401` | Alle rollen (gefilterd op eigen scope) |
-| `GET` | `/api/scanner/sessions` | Query: `?status=active\|completed&room_code=&incident_at=&limit=` | `200`, `400`, `401`, `403` | Superadmin, NOC Admin, Security — bezoeklog (wie, binnenkomst, verblijfsduur, contact & incident-tijdstipfilter) |
+| `GET` | `/api/scanner/sessions` | Query: `?status=active\|completed&room_code=&incident_at=&limit=` | `200`, `400`, `401`, `403` | Superadmin, NOC Admin, Security — bezoeklog (wie, binnenkomst, verblijfsduur, contact, werklogboek & incident-filter) |
 | `POST` | `/api/scanner/sessions/:id/checkout` | — | `200`, `400`, `401`, `403`, `404` | Superadmin, NOC Admin, Security — actief ruimtebezoek uitchecken |
+| `GET` | `/api/scanner/my-sessions` | — | `200`, `401` | Ingelogde gebruiker (Badgeowner) — eigen datacenter-bezoeken voor werklogboek |
+| `PATCH` | `/api/scanner/my-sessions/:id/logbook` | `{ work_log: "string" }` | `200`, `400`, `401`, `404` | Ingelogde gebruiker (Badgeowner) — eigen werkverslag invullen (`WHERE id = ? AND user_id = ?`) |
 | `GET` | `/api/scanner/simulation` | — | `200`, `401`, `403` | Superadmin, NOC Admin, Security |
 | `POST` | `/api/scanner/simulation` | `{ enabled: boolean }` | `200`, `401`, `403` | Superadmin, NOC Admin, Security |
 

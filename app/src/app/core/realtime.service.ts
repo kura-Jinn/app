@@ -167,13 +167,13 @@ export class RealtimeService {
       const uid = String(msg.payload['badge_uid'] ?? '');
       const room = String(msg.payload['room_code'] ?? '');
       const action = String(msg.payload['action'] ?? '');
-      this.pushTicker(
-        'info',
-        action === 'exit'
-          ? `${uid} verliet ${room}`
-          : `${uid} ging ${room} binnen`,
-        msg.timestamp
-      );
+      const label =
+        action === 'logbook'
+          ? `Werklogboek bijgewerkt voor ${room}`
+          : action === 'exit'
+            ? `${uid} verliet ${room}`
+            : `${uid} ging ${room} binnen`;
+      this.pushTicker('info', label, msg.timestamp);
     } else if (msg.type === 'scan:logged') {
       this.scansTick.update((n) => n + 1);
       const granted = Boolean(msg.payload['granted']);
