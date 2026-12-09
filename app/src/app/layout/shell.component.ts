@@ -177,12 +177,12 @@ interface NavLinkItem {
       min-height: 100vh;
     }
     .sidebar {
-      background: linear-gradient(180deg, #091122 0%, #0f1b33 100%);
+      background: linear-gradient(180deg, var(--bg-sidebar) 0%, var(--bg-sidebar-end) 100%);
       color: var(--text-on-dark);
       display: flex;
       flex-direction: column;
       padding: 20px 14px;
-      border-right: 1px solid rgba(148, 163, 184, 0.14);
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
     }
     .sidebar-brand {
       display: flex;
@@ -234,10 +234,10 @@ interface NavLinkItem {
       transform: translateX(2px);
     }
     .nav-link-active {
-      background: linear-gradient(135deg, #1d4ed8, #1e40af);
+      background: var(--bg-sidebar-active);
       color: #ffffff;
       font-weight: 600;
-      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     }
     .nav-tag {
       font-size: 0.67rem;
