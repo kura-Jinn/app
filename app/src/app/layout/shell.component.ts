@@ -322,27 +322,40 @@ interface NavLinkItem {
       font-size: 0.8rem;
       color: var(--text-muted);
     }
+    .ws-indicator,
     .live-ticker {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
+      font-size: 0.79rem;
+      font-weight: 600;
       padding: 4px 12px;
       border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
+    }
+    .live-ticker {
       animation: ticker-pop 0.25s ease-out;
     }
-    .ticker-pulse {
-      width: 7px;
-      height: 7px;
+    .ticker-pulse,
+    .ws-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: currentColor;
     }
-    .ticker-ok {
+    .ticker-ok,
+    .ws-connected {
       background: var(--ok-bg);
       color: var(--ok);
     }
-    .ticker-danger {
+    .ws-connected .ws-dot {
+      animation: pulse-ring 2s infinite;
+    }
+    .ws-connecting {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+    .ticker-danger,
+    .ws-disconnected {
       background: var(--danger-bg);
       color: var(--danger);
     }
@@ -359,92 +372,10 @@ interface NavLinkItem {
       padding: 4px 10px;
       border-radius: 999px;
     }
-    .ws-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      font-size: 0.79rem;
-      font-weight: 650;
-      padding: 4px 12px;
-      border-radius: 999px;
-    }
-    .ws-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-    }
-    .ws-connected {
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-    .ws-connected .ws-dot {
-      background: var(--ok);
-      animation: pulse-ring 2s infinite;
-    }
-    .ws-connecting {
-      background: var(--warn-bg);
-      color: var(--warn);
-    }
-    .ws-connecting .ws-dot {
-      background: var(--warn);
-    }
-    .ws-disconnected {
-      background: var(--danger-bg);
-      color: var(--danger);
-    }
-    .ws-disconnected .ws-dot {
-      background: var(--danger);
-    }
     .content {
       padding: 24px;
       max-width: 1380px;
       width: 100%;
-    }
-    .toast-stack {
-      position: fixed;
-      right: 20px;
-      bottom: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      z-index: 1200;
-      max-width: 380px;
-    }
-    .toast {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 11px 14px;
-      border-radius: 10px;
-      font-size: 0.86rem;
-      font-weight: 500;
-      box-shadow: var(--shadow-md);
-      border: 1px solid transparent;
-      animation: ticker-pop 0.2s ease-out;
-    }
-    .toast-success {
-      background: #ecfdf5;
-      color: #065f46;
-      border-color: #a7f3d0;
-    }
-    .toast-error {
-      background: #fef2f2;
-      color: #991b1b;
-      border-color: #fecaca;
-    }
-    .toast-info {
-      background: #eff6ff;
-      color: #1e40af;
-      border-color: #bfdbfe;
-    }
-    .toast-close {
-      border: none;
-      background: transparent;
-      font-size: 1.15rem;
-      cursor: pointer;
-      line-height: 1;
-      padding: 0 2px;
     }
     @media (max-width: 860px) {
       .shell {
