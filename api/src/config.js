@@ -1,7 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Laad api/.env vóórdat process.env gelezen wordt (werkt zowel vanuit root als api/)
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 export const config = {
   port: Number(process.env.PORT) || 3000,
