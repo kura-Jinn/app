@@ -290,7 +290,7 @@ import { ToastService } from '../../core/toast.service';
     .bar-track {
       height: 8px;
       border-radius: 999px;
-      background: #e2e8f0;
+      background: var(--bg-track);
       overflow: hidden;
     }
     .bar-fill {
@@ -305,7 +305,7 @@ import { ToastService } from '../../core/toast.service';
       height: 14px;
       border-radius: 999px;
       overflow: hidden;
-      background: #e2e8f0;
+      background: var(--bg-track);
       margin-bottom: 12px;
     }
     .ratio-ok {

@@ -11,6 +11,7 @@ import {
   ServerRoom,
 } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
+import { ThemeService } from '../../core/theme.service';
 import { ToastService } from '../../core/toast.service';
 
 /**
@@ -28,6 +29,24 @@ import { ToastService } from '../../core/toast.service';
         <p class="page-subtitle">
           Beheer je persoonlijke gegevens — wijzigingen worden direct gesynchroniseerd via WebSockets
         </p>
+      </div>
+      <div class="theme-switch" role="group" aria-label="Thema voorkeur">
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-primary]="!theme.isDark()"
+          (click)="theme.setTheme('light')"
+        >
+          Licht thema
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-primary]="theme.isDark()"
+          (click)="theme.setTheme('dark')"
+        >
+          Donker thema
+        </button>
       </div>
     </div>
 
@@ -185,6 +204,10 @@ import { ToastService } from '../../core/toast.service';
     </div>
   `,
   styles: `
+    .theme-switch {
+      display: flex;
+      gap: 6px;
+    }
     .profile-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
@@ -312,6 +335,7 @@ import { ToastService } from '../../core/toast.service';
 })
 export class ProfileComponent {
   protected readonly auth = inject(AuthService);
+  protected readonly theme = inject(ThemeService);
   private readonly api = inject(ApiService);
   private readonly realtime = inject(RealtimeService);
   private readonly toast = inject(ToastService);
