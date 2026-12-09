@@ -264,20 +264,57 @@ textarea {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
+  gap: 20px 14px;
+  margin-top: 8px;
+  margin-bottom: 24px;
 }
 
 .stat-card {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   background: var(--bg-surface);
+  backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   border-top: 3px solid var(--accent);
   border-radius: var(--radius-md);
-  padding: 16px 18px;
+  padding: 24px 18px 16px;
   box-shadow: var(--shadow-sm);
   transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.2s ease;
+}
+
+/* Sneeuwlaag bovenop elke KPI-kaart */
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: -2px;
+  right: -2px;
+  height: 24px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 26' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23f0f8ff'/%3E%3Cstop offset='100%25' stop-color='%23cfe6ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,11 C14,2 34,0 56,5 C78,0 108,1 134,5 C160,0 190,1 216,5 C236,1 250,4 260,11 L260,16 C248,22 238,14 226,18 C212,24 198,14 184,17 C168,20 156,25 142,18 C128,13 112,23 94,17 C76,12 64,24 48,18 C32,12 16,22 0,15 Z' fill='url(%23s)' stroke='%23bdd9f7' stroke-width='0.8'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 3px 4px rgba(15, 23, 42, 0.18));
+  z-index: 2;
+}
+
+[data-theme='dark'] .stat-card::before {
+  filter: drop-shadow(0 3px 6px rgba(18, 0, 38, 0.55));
+}
+
+.stat-card::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 14px;
+  right: 14px;
+  height: 4px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 20% 50%, rgba(255, 255, 255, 0.95) 0 2px, transparent 3px),
+    radial-gradient(circle at 54% 50%, rgba(255, 255, 255, 0.85) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 82% 50%, rgba(255, 255, 255, 0.95) 0 2px, transparent 3px);
+  z-index: 3;
 }
 
 .stat-card:hover {
