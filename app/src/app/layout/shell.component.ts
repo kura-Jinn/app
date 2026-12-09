@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { RealtimeService } from '../core/realtime.service';
+import { ThemeService } from '../core/theme.service';
 import { ToastService } from '../core/toast.service';
 import { ROLE_LABELS, UserRole } from '../core/models';
 
@@ -91,6 +92,26 @@ interface NavLinkItem {
           </div>
 
           <div class="topbar-right">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [attr.aria-pressed]="theme.isDark()"
+              [title]="theme.isDark() ? 'Schakel naar licht thema' : 'Schakel naar donker thema'"
+              (click)="theme.toggle()"
+            >
+              @if (theme.isDark()) {
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                </svg>
+                <span>Licht</span>
+              } @else {
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+                <span>Donker</span>
+              }
+            </button>
             @if (realtime.onlineCount() > 0) {
               <span class="operators-pill" title="Actief verbonden browsers via WebSocket">
                 {{ realtime.onlineCount() }} {{ realtime.onlineCount() === 1 ? 'operator' : 'operators' }} online
@@ -300,7 +321,7 @@ interface NavLinkItem {
     }
     .topbar {
       min-height: 56px;
-      background: rgba(255, 255, 255, 0.92);
+      background: var(--bg-topbar);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 8px 24px;
@@ -394,6 +415,7 @@ interface NavLinkItem {
 export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly realtime = inject(RealtimeService);
+  protected readonly theme = inject(ThemeService);
   protected readonly toast = inject(ToastService);
 
   private readonly allLinks: NavLinkItem[] = [

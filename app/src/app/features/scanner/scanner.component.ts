@@ -300,19 +300,19 @@ interface QuickScenario {
       transform: translateY(-1px);
     }
     .preset-ok {
-      border-color: #6ee7b7;
-      background: #ecfdf5;
-      color: #065f46;
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok);
     }
     .preset-warn {
-      border-color: #fcd34d;
-      background: #fffbeb;
-      color: #92400e;
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn);
     }
     .preset-danger {
-      border-color: #fca5a5;
-      background: #fef2f2;
-      color: #991b1b;
+      border-color: var(--danger-border);
+      background: var(--danger-bg);
+      color: var(--danger);
     }
     .scanner-grid {
       display: grid;
@@ -329,7 +329,7 @@ interface QuickScenario {
       width: 34px;
       height: 34px;
       border-radius: 9px;
-      background: #eff6ff;
+      background: var(--accent-soft);
       color: var(--accent);
       display: grid;
       place-items: center;
@@ -374,18 +374,18 @@ interface QuickScenario {
       place-items: center;
       font-weight: 900;
       font-size: 1.1rem;
-      background: rgba(255, 255, 255, 0.7);
+      background: var(--bg-surface);
       flex-shrink: 0;
     }
     .result-granted {
-      background: #ecfdf5;
-      border-color: #6ee7b7;
-      color: #065f46;
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
     }
     .result-denied {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #991b1b;
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger);
     }
     .result-banner {
       font-weight: 800;
@@ -399,7 +399,7 @@ interface QuickScenario {
     .result-details {
       margin-top: 12px;
       padding-top: 10px;
-      border-top: 1px solid rgba(0, 0, 0, 0.1);
+      border-top: 1px solid var(--border);
       font-size: 0.82rem;
       display: flex;
       flex-direction: column;
@@ -409,8 +409,9 @@ interface QuickScenario {
       margin: 0 0 12px;
       padding: 6px 10px;
       border-radius: 6px;
-      background: #f1f5f9;
-      color: #334155;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
       font-size: 0.78rem;
     }
     .wl-list {
