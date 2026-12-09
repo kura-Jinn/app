@@ -146,3 +146,19 @@ export function computeEffectiveStatus(badge) {
   }
   return 'active';
 }
+
+/**
+ * Haalt één veilige gebruiker (zonder password_hash) inclusief bedrijfsnaam op.
+ */
+export function findUserById(userId) {
+  return db
+    .prepare(
+      `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
+              u.emergency_contact, u.avatar_url, u.company_id, u.is_active,
+              c.name AS company_name
+       FROM users u
+       LEFT JOIN companies c ON c.id = u.company_id
+       WHERE u.id = ?`
+    )
+    .get(userId);
+}
