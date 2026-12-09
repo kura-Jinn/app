@@ -1,7 +1,18 @@
 import { Service } from '@angular/core';
 
-export const API_BASE_URL = 'http://localhost:3000/api';
-export const WS_BASE_URL = 'ws://localhost:3000/ws';
+const isLocalAngularDev =
+  typeof window !== 'undefined' && window.location.port === '4200';
+
+export const API_BASE_URL = isLocalAngularDev
+  ? 'http://localhost:3000/api'
+  : `${typeof window !== 'undefined' ? window.location.origin : ''}/api`;
+
+export const WS_BASE_URL = isLocalAngularDev
+  ? 'ws://localhost:3000/ws'
+  : typeof window !== 'undefined'
+    ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
+    : 'ws://localhost:3000/ws';
+
 export const JWT_STORAGE_KEY = 'dc_badge_jwt';
 
 export class ApiError extends Error {

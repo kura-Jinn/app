@@ -4,6 +4,9 @@
   "description": "REST API & WebSocket server voor datacenter toegangsbadgemanagement en entry point scanners",
   "type": "module",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22.22.3"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
