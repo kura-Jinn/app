@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+api/node_modules/
+app/node_modules/
+
+# Environment & secrets
+.env
+api/.env
+
+# Local SQLite database runtime files
+api/data/*.db
+api/data/*.db-shm
+api/data/*.db-wal
+
+# Build & cache outputs
+app/dist/
+app/.angular/
+
+# OS & editor junk
+.DS_Store
+*.log
