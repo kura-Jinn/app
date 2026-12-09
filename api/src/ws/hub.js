@@ -5,6 +5,28 @@ import { db } from '../db/database.js';
 
 const clients = new Map();
 
+function broadcastPresence() {
+  const payload = { onlineCount: clients.size };
+  const message = JSON.stringify({
+    type: 'presence:updated',
+    payload,
+    timestamp: new Date().toISOString(),
+  });
+  for (const [ws] of clients) {
+    if (ws.readyState === 1) {
+      try {
+        ws.send(message);
+      } catch {
+        clients.delete(ws);
+      }
+    }
+  }
+}
+
+export function getOnlineCount() {
+  return clients.size;
+}
+
 export function setupWebSocket(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
 
@@ -41,17 +63,20 @@ export function setupWebSocket(server) {
       ws.send(
         JSON.stringify({
           type: 'connected',
-          payload: { role: user.role, userId: user.id },
+          payload: { role: user.role, userId: user.id, onlineCount: clients.size },
           timestamp: new Date().toISOString(),
         })
       );
+      broadcastPresence();
 
       ws.on('close', () => {
         clients.delete(ws);
+        broadcastPresence();
       });
 
       ws.on('error', () => {
         clients.delete(ws);
+        broadcastPresence();
       });
     } catch {
       ws.close(4001, 'Invalid authentication token');
@@ -63,6 +88,7 @@ export function setupWebSocket(server) {
       if (!ws.isAlive) {
         clients.delete(ws);
         ws.terminate();
+        broadcastPresence();
         continue;
       }
       ws.isAlive = false;
@@ -76,10 +102,7 @@ export function setupWebSocket(server) {
 }
 
 /**
- * Broadcast real-time event to connected clients respecting RBAC scopes.
- * @param {string} type Event name (e.g., 'badgeowner:updated', 'scan:logged')
- * @param {object} payload Event data
- * @param {{ companyId?: number | null, userId?: number | null, roles?: string[] }} [scope]
+ * Broadcast real-time event naar verbonden clients met respect voor rol- en bedrijfsscope.
  */
 export function broadcastEvent(type, payload = {}, scope = {}) {
   const message = JSON.stringify({

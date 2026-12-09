@@ -93,15 +93,22 @@ interface DemoAccount {
       align-items: center;
       justify-content: center;
       padding: 24px;
-      background: radial-gradient(circle at top left, #1e293b 0%, #0b1324 60%, #070d19 100%);
+      background-color: #070d19;
+      background-image:
+        radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.28) 0%, transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(2, 132, 199, 0.22) 0%, transparent 45%),
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
     }
     .login-card {
       width: 100%;
-      max-width: 480px;
+      max-width: 490px;
       background: var(--bg-surface);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 32px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+      animation: fade-up 0.28s ease-out;
     }
     .brand-row {
       display: flex;

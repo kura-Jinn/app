@@ -128,6 +128,8 @@ Alle beveiligde endpoints verwachten een `Authorization: Bearer <JWT>` header (o
 | `POST` | `/api/scanner/verify` | `{ "badge_uid": "string", "room_code": "string" }` | `200`, `400`, `401`, `403`, `404` | Hardware scanner (`x-scanner-key`) of `superadmin`/`security`/`noc_admin` — logt scan & broadcast via WebSocket |
 | `GET` | `/api/scanner/rooms/:roomCode/authorized` | *(geen)* | `200`, `401`, `403`, `404` | Hardware scanner (`x-scanner-key`) of `superadmin`/`security`/`noc_admin` — actuele badge-whitelist voor het lokaal |
 | `GET` | `/api/scanner/logs` | *(geen, optioneel `?limit=50`)* | `200`, `401` | Alle rollen (gefilterd op eigen scope) |
+| `GET` | `/api/scanner/simulation` | *(geen)* | `200`, `401`, `403` | `superadmin`, `security`, `noc_admin` — status van de live scanner-simulator |
+| `POST` | `/api/scanner/simulation` | `{ "enabled": boolean }` | `200`, `401`, `403` | `superadmin`, `security`, `noc_admin` — start/stop automatische live scans over WebSocket |
 
 ---
 
