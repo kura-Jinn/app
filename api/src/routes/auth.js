@@ -72,6 +72,7 @@ router.post('/login', (req, res) => {
     last_name: user.last_name,
     phone: user.phone,
     emergency_contact: user.emergency_contact,
+    avatar_url: user.avatar_url ?? null,
     company_id: user.company_id,
     company_name: user.company_name ?? null,
   };
@@ -132,7 +133,7 @@ router.patch('/me', requireAuth, (req, res) => {
   const updatedUser = db
     .prepare(
       `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
-              u.emergency_contact, u.company_id, u.is_active, c.name AS company_name
+              u.emergency_contact, u.avatar_url, u.company_id, u.is_active, c.name AS company_name
        FROM users u
        LEFT JOIN companies c ON c.id = u.company_id
        WHERE u.id = ?`
@@ -148,6 +149,63 @@ router.patch('/me', requireAuth, (req, res) => {
 
   const extras = updatedUser.role === 'badgeowner' ? getBadgeownerProfileExtras(updatedUser.id) : {};
   return res.status(200).json({ user: updatedUser, ...extras });
+});
+
+const ALLOWED_AVATAR_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_AVATAR_LENGTH = 500_000;
+
+// PUT /api/auth/me/avatar - Profielfoto uploaden (vanaf camera of galerij)
+router.put('/me/avatar', requireAuth, (req, res) => {
+  const { avatar_url } = req.body ?? {};
+  if (typeof avatar_url !== 'string' || !ALLOWED_AVATAR_RE.test(avatar_url)) {
+    return res
+      .status(400)
+      .json({ error: 'Ongeldig afbeeldingsformaat. Enkel JPEG, PNG of WebP zijn toegestaan.' });
+  }
+  if (avatar_url.length > MAX_AVATAR_LENGTH) {
+    return res
+      .status(400)
+      .json({ error: 'Afbeelding is te groot (maximaal ~350 KB na compressie).' });
+  }
+
+  db.prepare("UPDATE users SET avatar_url = ?, updated_at = datetime('now') WHERE id = ?").run(
+    avatar_url,
+    req.user.id
+  );
+
+  const updatedUser = db
+    .prepare(
+      `SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
+              u.emergency_contact, u.avatar_url, u.company_id, u.is_active, c.name AS company_name
+       FROM users u
+       LEFT JOIN companies c ON c.id = u.company_id
+       WHERE u.id = ?`
+    )
+    .get(req.user.id);
+
+  broadcastEvent(
+    req.user.role === 'badgeowner' ? 'badgeowner:updated' : 'user:updated',
+    { userId: updatedUser.id },
+    { companyId: updatedUser.company_id, userId: updatedUser.id }
+  );
+
+  const extras = updatedUser.role === 'badgeowner' ? getBadgeownerProfileExtras(updatedUser.id) : {};
+  return res.status(200).json({ user: updatedUser, ...extras });
+});
+
+// DELETE /api/auth/me/avatar - Profielfoto verwijderen
+router.delete('/me/avatar', requireAuth, (req, res) => {
+  db.prepare("UPDATE users SET avatar_url = NULL, updated_at = datetime('now') WHERE id = ?").run(
+    req.user.id
+  );
+
+  broadcastEvent(
+    req.user.role === 'badgeowner' ? 'badgeowner:updated' : 'user:updated',
+    { userId: req.user.id },
+    { companyId: req.user.company_id, userId: req.user.id }
+  );
+
+  return res.status(204).send();
 });
 
 export default router;

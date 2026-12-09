@@ -17,7 +17,7 @@ router.get(
     const roleFilter = req.query.role ? String(req.query.role) : null;
     let sql = `
       SELECT u.id, u.email, u.role, u.first_name, u.last_name, u.phone,
-             u.emergency_contact, u.company_id, u.is_active, u.created_at,
+             u.emergency_contact, u.avatar_url, u.company_id, u.is_active, u.created_at,
              c.name AS company_name
       FROM users u
       LEFT JOIN companies c ON c.id = u.company_id
