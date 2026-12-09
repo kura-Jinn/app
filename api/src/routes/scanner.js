@@ -1,14 +1,215 @@
 import { Router } from 'express';
 import { db, computeEffectiveStatus } from '../db/database.js';
-import { requireAuth, requireScannerOrRoles } from '../middleware/auth.js';
+import { requireAuth, requireRoles, requireScannerOrRoles } from '../middleware/auth.js';
 import { broadcastEvent } from '../ws/hub.js';
 
 const router = Router();
 
+let simInterval = null;
+let simAutoStop = null;
+
+export function isSimulationRunning() {
+  return simInterval !== null;
+}
+
+/**
+ * Voert alle toegangsregels uit voor een scan, slaat de log op en broadcast via WebSocket.
+ */
+function evaluateAndLogScan(badgeUidRaw, roomCodeRaw) {
+  const cleanUid = String(badgeUidRaw).trim().toUpperCase();
+  const cleanRoomCode = String(roomCodeRaw).trim().toUpperCase();
+
+  const room = db
+    .prepare(
+      `SELECT sr.*, h.name AS hall_name, h.floor,
+              d.code AS datacenter_code, d.name AS datacenter_name,
+              c.name AS company_name
+       FROM server_rooms sr
+       JOIN halls h ON h.id = sr.hall_id
+       JOIN datacenters d ON d.id = h.datacenter_id
+       JOIN companies c ON c.id = sr.company_id
+       WHERE UPPER(sr.room_code) = ?`
+    )
+    .get(cleanRoomCode);
+
+  if (!room) {
+    return null;
+  }
+
+  const badge = db
+    .prepare(
+      `SELECT b.*, u.first_name, u.last_name, u.email, u.company_id, u.is_active,
+              c.name AS company_name
+       FROM badges b
+       JOIN users u ON u.id = b.user_id
+       JOIN companies c ON c.id = u.company_id
+       WHERE UPPER(b.badge_uid) = ?`
+    )
+    .get(cleanUid);
+
+  let granted = false;
+  let reason = 'Toegang verleend';
+
+  if (!badge) {
+    reason = 'Onbekende badge-UID';
+  } else if (!badge.is_active) {
+    reason = 'Account van badgeowner is gedeactiveerd';
+  } else {
+    const effectiveStatus = computeEffectiveStatus(badge);
+    if (effectiveStatus === 'suspended') {
+      reason = 'Badge is tijdelijk geschorst';
+    } else if (effectiveStatus === 'revoked') {
+      reason = 'Badge is ingetrokken';
+    } else if (effectiveStatus === 'scheduled') {
+      reason = 'Badge is nog niet geldig (startdatum ligt in de toekomst)';
+    } else if (effectiveStatus === 'expired') {
+      reason = 'Tijdelijke badge is verlopen';
+    } else if (badge.company_id !== room.company_id) {
+      reason = 'Serverruimte behoort tot een ander bedrijf';
+    } else {
+      const access = db
+        .prepare(
+          'SELECT id FROM badgeowner_room_access WHERE badge_id = ? AND server_room_id = ?'
+        )
+        .get(badge.id, room.id);
+
+      if (!access) {
+        reason = 'Geen toegangsrecht voor deze serverruimte';
+      } else {
+        granted = true;
+      }
+    }
+  }
+
+  const scannedAt = new Date().toISOString();
+  const logInfo = db
+    .prepare(
+      `INSERT INTO access_logs (badge_uid, badge_id, server_room_id, room_code, granted, reason, scanned_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(cleanUid, badge?.id ?? null, room.id, room.room_code, granted ? 1 : 0, reason, scannedAt);
+
+  const logEntry = {
+    id: Number(logInfo.lastInsertRowid),
+    badge_uid: cleanUid,
+    badge_id: badge?.id ?? null,
+    badgeowner_name: badge ? `${badge.first_name} ${badge.last_name}` : 'Onbekend',
+    company_name: badge?.company_name ?? null,
+    room_code: room.room_code,
+    room_name: room.name,
+    datacenter_code: room.datacenter_code,
+    hall_name: room.hall_name,
+    granted,
+    reason,
+    scanned_at: scannedAt,
+  };
+
+  // Broadcast live scan-event zodat alle open dashboards zonder refresh bijwerken
+  broadcastEvent('scan:logged', logEntry, {
+    companyId: room.company_id,
+    userId: badge?.user_id ?? null,
+  });
+
+  return {
+    granted,
+    reason,
+    scanned_at: scannedAt,
+    badge: badge
+      ? {
+          badge_uid: badge.badge_uid,
+          badge_type: badge.badge_type,
+          status: badge.status,
+          effective_status: computeEffectiveStatus(badge),
+          owner_name: `${badge.first_name} ${badge.last_name}`,
+          company_name: badge.company_name,
+        }
+      : null,
+    room: {
+      id: room.id,
+      room_code: room.room_code,
+      name: room.name,
+      hall_name: room.hall_name,
+      datacenter_code: room.datacenter_code,
+      datacenter_name: room.datacenter_name,
+      company_name: room.company_name,
+    },
+  };
+}
+
+/**
+ * Simuleert één realistische fysieke scanner-poging op basis van actuele DB-records.
+ */
+function triggerSimulatedScan() {
+  const badges = db
+    .prepare(
+      `SELECT b.id, b.badge_uid, u.company_id
+       FROM badges b
+       JOIN users u ON u.id = b.user_id`
+    )
+    .all();
+  const rooms = db.prepare('SELECT id, room_code, company_id FROM server_rooms').all();
+  if (badges.length === 0 || rooms.length === 0) return;
+
+  const pick = badges[Math.floor(Math.random() * badges.length)];
+  const ownRooms = rooms.filter((r) => r.company_id === pick.company_id);
+
+  // 70% kans op een lokaal van het eigen bedrijf (mix van toegestaan & geen toegang), 30% willekeurig
+  const pool = ownRooms.length > 0 && Math.random() < 0.7 ? ownRooms : rooms;
+  const targetRoom = pool[Math.floor(Math.random() * pool.length)];
+
+  evaluateAndLogScan(pick.badge_uid, targetRoom.room_code);
+}
+
+function stopSimulation() {
+  if (simInterval) {
+    clearInterval(simInterval);
+    simInterval = null;
+  }
+  if (simAutoStop) {
+    clearTimeout(simAutoStop);
+    simAutoStop = null;
+  }
+  broadcastEvent('simulation:updated', { running: false });
+}
+
+function startSimulation() {
+  if (simInterval) return;
+  triggerSimulatedScan();
+  simInterval = setInterval(triggerSimulatedScan, 4500);
+  // Veiligheidsstop na 5 minuten zodat de simulatie niet onbeperkt blijft draaien
+  simAutoStop = setTimeout(stopSimulation, 5 * 60 * 1000);
+  broadcastEvent('simulation:updated', { running: true });
+}
+
+// GET /api/scanner/simulation
+router.get(
+  '/simulation',
+  requireAuth,
+  requireRoles('superadmin', 'security', 'noc_admin'),
+  (_req, res) => {
+    return res.status(200).json({ running: isSimulationRunning() });
+  }
+);
+
+// POST /api/scanner/simulation - Start of stop live scanner-verkeer voor demo's
+router.post(
+  '/simulation',
+  requireAuth,
+  requireRoles('superadmin', 'security', 'noc_admin'),
+  (req, res) => {
+    const enabled = Boolean(req.body?.enabled);
+    if (enabled) {
+      startSimulation();
+    } else {
+      stopSimulation();
+    }
+    return res.status(200).json({ running: isSimulationRunning() });
+  }
+);
+
 /**
  * POST /api/scanner/verify
- * Entry point scanner endpoint: verifieert of een badge toegang heeft tot een specifieke serverruimte.
- * Authenticeert via `x-scanner-key` header (hardware scanner) of JWT (Superadmin/Security/NOC).
+ * Entry point scanner endpoint: verifieert of een badge toegang heeft tot een serverruimte.
  */
 router.post(
   '/verify',
@@ -19,124 +220,14 @@ router.post(
       return res.status(400).json({ error: 'badge_uid en room_code zijn verplicht.' });
     }
 
-    const cleanUid = String(badge_uid).trim().toUpperCase();
-    const cleanRoomCode = String(room_code).trim().toUpperCase();
-
-    const room = db
-      .prepare(
-        `SELECT sr.*, h.name AS hall_name, h.floor,
-                d.code AS datacenter_code, d.name AS datacenter_name,
-                c.name AS company_name
-         FROM server_rooms sr
-         JOIN halls h ON h.id = sr.hall_id
-         JOIN datacenters d ON d.id = h.datacenter_id
-         JOIN companies c ON c.id = sr.company_id
-         WHERE UPPER(sr.room_code) = ?`
-      )
-      .get(cleanRoomCode);
-
-    if (!room) {
-      return res.status(404).json({ error: `Serverruimte ${cleanRoomCode} niet gevonden.` });
+    const result = evaluateAndLogScan(badge_uid, room_code);
+    if (!result) {
+      return res
+        .status(404)
+        .json({ error: `Serverruimte ${String(room_code).trim().toUpperCase()} niet gevonden.` });
     }
 
-    const badge = db
-      .prepare(
-        `SELECT b.*, u.first_name, u.last_name, u.email, u.company_id, u.is_active,
-                c.name AS company_name
-         FROM badges b
-         JOIN users u ON u.id = b.user_id
-         JOIN companies c ON c.id = u.company_id
-         WHERE UPPER(b.badge_uid) = ?`
-      )
-      .get(cleanUid);
-
-    let granted = false;
-    let reason = 'Toegang verleend';
-
-    if (!badge) {
-      reason = 'Onbekende badge-UID';
-    } else if (!badge.is_active) {
-      reason = 'Account van badgeowner is gedeactiveerd';
-    } else {
-      const effectiveStatus = computeEffectiveStatus(badge);
-      if (effectiveStatus === 'suspended') {
-        reason = 'Badge is tijdelijk geschorst';
-      } else if (effectiveStatus === 'revoked') {
-        reason = 'Badge is ingetrokken';
-      } else if (effectiveStatus === 'scheduled') {
-        reason = 'Badge is nog niet geldig (startdatum ligt in de toekomst)';
-      } else if (effectiveStatus === 'expired') {
-        reason = 'Tijdelijke badge is verlopen';
-      } else if (badge.company_id !== room.company_id) {
-        reason = 'Serverruimte behoort tot een ander bedrijf';
-      } else {
-        const access = db
-          .prepare(
-            'SELECT id FROM badgeowner_room_access WHERE badge_id = ? AND server_room_id = ?'
-          )
-          .get(badge.id, room.id);
-
-        if (!access) {
-          reason = 'Geen toegangsrecht voor deze serverruimte';
-        } else {
-          granted = true;
-        }
-      }
-    }
-
-    const scannedAt = new Date().toISOString();
-    const logInfo = db
-      .prepare(
-        `INSERT INTO access_logs (badge_uid, badge_id, server_room_id, room_code, granted, reason, scanned_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(cleanUid, badge?.id ?? null, room.id, room.room_code, granted ? 1 : 0, reason, scannedAt);
-
-    const logEntry = {
-      id: Number(logInfo.lastInsertRowid),
-      badge_uid: cleanUid,
-      badge_id: badge?.id ?? null,
-      badgeowner_name: badge ? `${badge.first_name} ${badge.last_name}` : 'Onbekend',
-      company_name: badge?.company_name ?? null,
-      room_code: room.room_code,
-      room_name: room.name,
-      datacenter_code: room.datacenter_code,
-      hall_name: room.hall_name,
-      granted,
-      reason,
-      scanned_at: scannedAt,
-    };
-
-    // Broadcast live scan-event zodat Security, Superadmin en betrokken gebruikers dit direct zien
-    broadcastEvent('scan:logged', logEntry, {
-      companyId: room.company_id,
-      userId: badge?.user_id ?? null,
-    });
-
-    return res.status(200).json({
-      granted,
-      reason,
-      scanned_at: scannedAt,
-      badge: badge
-        ? {
-            badge_uid: badge.badge_uid,
-            badge_type: badge.badge_type,
-            status: badge.status,
-            effective_status: computeEffectiveStatus(badge),
-            owner_name: `${badge.first_name} ${badge.last_name}`,
-            company_name: badge.company_name,
-          }
-        : null,
-      room: {
-        id: room.id,
-        room_code: room.room_code,
-        name: room.name,
-        hall_name: room.hall_name,
-        datacenter_code: room.datacenter_code,
-        datacenter_name: room.datacenter_name,
-        company_name: room.company_name,
-      },
-    });
+    return res.status(200).json(result);
   }
 );
 

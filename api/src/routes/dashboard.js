@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { db, computeEffectiveStatus } from '../db/database.js';
 import { requireAuth } from '../middleware/auth.js';
+import { isSimulationRunning } from './scanner.js';
 
 const router = Router();
 
-// GET /api/dashboard - Rolspecifieke kerncijfers voor het live overzicht
+// GET /api/dashboard - Rolspecifieke kerncijfers, datacenter-activiteit en recente scans
 router.get('/', requireAuth, (req, res) => {
   const { role, company_id: companyId, id: userId } = req.user;
 
@@ -37,7 +38,10 @@ router.get('/', requireAuth, (req, res) => {
         effective_status: computeEffectiveStatus(badge),
         authorized_rooms: roomCount,
       },
-      recent_scans: recentScans,
+      recent_scans: recentScans.map((s) => ({ ...s, granted: Boolean(s.granted) })),
+      datacenter_activity: [],
+      scan_summary: { granted_count: 0, denied_count: 0 },
+      simulation_running: false,
     });
   }
 
@@ -94,7 +98,7 @@ router.get('/', requireAuth, (req, res) => {
     ? db
         .prepare(
           `SELECT al.*, sr.name AS room_name, d.code AS datacenter_code,
-                  u.first_name || ' ' || u.last_name AS badgeowner_name
+                  COALESCE(u.first_name || ' ' || u.last_name, 'Onbekend') AS badgeowner_name
            FROM access_logs al
            LEFT JOIN server_rooms sr ON sr.id = al.server_room_id
            LEFT JOIN halls h ON h.id = sr.hall_id
@@ -108,7 +112,7 @@ router.get('/', requireAuth, (req, res) => {
     : db
         .prepare(
           `SELECT al.*, sr.name AS room_name, d.code AS datacenter_code,
-                  u.first_name || ' ' || u.last_name AS badgeowner_name
+                  COALESCE(u.first_name || ' ' || u.last_name, 'Onbekend') AS badgeowner_name
            FROM access_logs al
            LEFT JOIN server_rooms sr ON sr.id = al.server_room_id
            LEFT JOIN halls h ON h.id = sr.hall_id
@@ -118,6 +122,55 @@ router.get('/', requireAuth, (req, res) => {
            ORDER BY al.scanned_at DESC LIMIT 12`
         )
         .all();
+
+  // Overzicht per datacenter voor visuele activiteitsbalken
+  const datacenterActivity = isClient
+    ? db
+        .prepare(
+          `SELECT d.code, d.name, d.city,
+                  COUNT(DISTINCT sr.id) AS rooms_count,
+                  COUNT(al.id) AS scans_count,
+                  COALESCE(SUM(CASE WHEN al.granted = 1 THEN 1 ELSE 0 END), 0) AS granted_count
+           FROM datacenters d
+           JOIN halls h ON h.datacenter_id = d.id
+           JOIN server_rooms sr ON sr.hall_id = h.id AND sr.company_id = ?
+           LEFT JOIN access_logs al ON al.server_room_id = sr.id
+           GROUP BY d.id
+           ORDER BY d.code`
+        )
+        .all(companyId)
+    : db
+        .prepare(
+          `SELECT d.code, d.name, d.city,
+                  COUNT(DISTINCT sr.id) AS rooms_count,
+                  COUNT(al.id) AS scans_count,
+                  COALESCE(SUM(CASE WHEN al.granted = 1 THEN 1 ELSE 0 END), 0) AS granted_count
+           FROM datacenters d
+           LEFT JOIN halls h ON h.datacenter_id = d.id
+           LEFT JOIN server_rooms sr ON sr.hall_id = h.id
+           LEFT JOIN access_logs al ON al.server_room_id = sr.id
+           GROUP BY d.id
+           ORDER BY d.code`
+        )
+        .all();
+
+  const scanTotals = isClient
+    ? db
+        .prepare(
+          `SELECT COALESCE(SUM(CASE WHEN al.granted = 1 THEN 1 ELSE 0 END), 0) AS granted_count,
+                  COALESCE(SUM(CASE WHEN al.granted = 0 THEN 1 ELSE 0 END), 0) AS denied_count
+           FROM access_logs al
+           JOIN server_rooms sr ON sr.id = al.server_room_id
+           WHERE sr.company_id = ?`
+        )
+        .get(companyId)
+    : db
+        .prepare(
+          `SELECT COALESCE(SUM(CASE WHEN granted = 1 THEN 1 ELSE 0 END), 0) AS granted_count,
+                  COALESCE(SUM(CASE WHEN granted = 0 THEN 1 ELSE 0 END), 0) AS denied_count
+           FROM access_logs`
+        )
+        .get();
 
   return res.status(200).json({
     role,
@@ -131,7 +184,13 @@ router.get('/', requireAuth, (req, res) => {
       temporary_badges: temporaryBadges,
       blocked_or_expired: blockedOrExpired,
     },
-    recent_scans: recentScans,
+    recent_scans: recentScans.map((s) => ({ ...s, granted: Boolean(s.granted) })),
+    datacenter_activity: datacenterActivity,
+    scan_summary: {
+      granted_count: Number(scanTotals?.granted_count ?? 0),
+      denied_count: Number(scanTotals?.denied_count ?? 0),
+    },
+    simulation_running: isSimulationRunning(),
   });
 });
 
