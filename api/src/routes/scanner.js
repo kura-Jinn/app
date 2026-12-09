@@ -279,6 +279,7 @@ router.get(
     const limit = Math.min(Number(req.query.limit) || 100, 300);
     const status = req.query.status ? String(req.query.status) : 'all';
     const roomCode = req.query.room_code ? String(req.query.room_code).trim().toUpperCase() : null;
+    const incidentAtRaw = req.query.incident_at ? String(req.query.incident_at).trim() : null;
 
     const conditions = [];
     const params = [];
@@ -294,6 +295,17 @@ router.get(
       params.push(roomCode);
     }
 
+    // Incident-onderzoek: vind iedereen die aanwezig was op het opgegeven tijdstip
+    if (incidentAtRaw) {
+      const parsed = new Date(incidentAtRaw);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({ error: 'Ongeldig tijdstip voor incident_at.' });
+      }
+      const iso = parsed.toISOString();
+      conditions.push('rs.entered_at <= ? AND (rs.exited_at IS NULL OR rs.exited_at >= ?)');
+      params.push(iso, iso);
+    }
+
     const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const rows = db
@@ -301,6 +313,8 @@ router.get(
         `SELECT rs.id, rs.entered_at, rs.exited_at, rs.duration_seconds,
                 b.badge_uid, b.badge_type,
                 u.id AS user_id, u.first_name || ' ' || u.last_name AS badgeowner_name,
+                u.email AS badgeowner_email, u.phone AS badgeowner_phone,
+                u.emergency_contact AS badgeowner_emergency_contact,
                 u.avatar_url,
                 c.name AS company_name,
                 sr.id AS server_room_id, sr.room_code, sr.name AS room_name,
