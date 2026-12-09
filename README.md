@@ -32,6 +32,7 @@ npm start
 
 - De API draait op **`http://localhost:3000`**
 - De WebSocket server draait op **`ws://localhost:3000/ws`**
+- Optionele server-configuratie (zoals `JWT_SECRET` en `SCANNER_API_KEY`) kan worden ingesteld via `api/.env` (zie [api/.env.example](api/.env.example); `.env` staat in `.gitignore` en geheimen staan nooit in de Angular frontend).
 - Bij de eerste opstart wordt de SQLite database (`api/data/datacenter.db`) **automatisch aangemaakt en geseed** met realistische datacenters, zalen, serverruimtes, companies, gebruikers en badges.
 
 ### Stap 2 — Angular 22 applicatie starten (`app/`)
@@ -167,3 +168,6 @@ Alle beveiligde endpoints verwachten een `Authorization: Bearer <JWT>` header (o
 3. **Fallback-polling bij WebSocket-uitval in `RealtimeService` (`app/src/app/core/realtime.service.ts`)**:
    - *Oorspronkelijk voorstel:* Enkel exponentiële WebSocket-herverbinding bij `onclose`.
    - *Aanpassing:* Een rustige fallback-polling (elke 10s) toegevoegd die enkel actief wordt wanneer de WebSocket tijdelijk `disconnected` is en meteen weer stopt bij `onopen`, zodat gebruikers ook bij een proxy- of netwerkonderbreking nooit manueel hoeven te refreshen.
+4. **ESM `dotenv`-laadvolgorde & SQL-niveau eigendomscontrole (`api/src/config.js`, `api/src/routes/badgeowners.js`, `api/src/routes/users.js`)**:
+   - *Oorspronkelijk voorstel:* `import 'dotenv/config'` stond in `server.js` na `import { config } from './config.js'`, waardoor `process.env` bij ESM-hoisting al gelezen was voordat `.env` geladen werd; daarnaast stonden `UPDATE`/`DELETE`-queries op `WHERE id = ?` na een aparte JS-rolcheck.
+   - *Aanpassing:* `dotenv.config()` expliciet vóór het lezen van `process.env` in `config.js` geplaatst (met `api/.env.example`), én defensieve `AND company_id = ? AND role = 'badgeowner'` / `AND user_id = ?` / `AND role = 'client'` clauses rechtstreeks in de SQL `WHERE`-voorwaarden opgenomen.
