@@ -2,8 +2,8 @@
 [data-theme='light'] {
   color-scheme: light;
   --bg-canvas: #eaf4ff;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f3f8ff;
+  --bg-surface: rgba(255, 255, 255, 0.9);
+  --bg-subtle: rgba(243, 248, 255, 0.92);
   --bg-hover: #e1effe;
   --bg-input: #ffffff;
   --bg-topbar: rgba(255, 255, 255, 0.88);
@@ -62,8 +62,8 @@
 [data-theme='dark'] {
   color-scheme: dark;
   --bg-canvas: #3c096c;
-  --bg-surface: #4a1280;
-  --bg-subtle: #32075c;
+  --bg-surface: rgba(74, 18, 128, 0.86);
+  --bg-subtle: rgba(50, 7, 92, 0.9);
   --bg-hover: #581994;
   --bg-input: #29054c;
   --bg-topbar: rgba(41, 5, 76, 0.92);
@@ -238,6 +238,7 @@ textarea {
 
 .card {
   background: var(--bg-surface);
+  backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
