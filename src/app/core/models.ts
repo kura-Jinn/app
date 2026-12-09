@@ -13,6 +13,7 @@ export interface User {
   last_name: string;
   phone: string;
   emergency_contact: string;
+  avatar_url?: string | null;
   company_id: number | null;
   company_name: string | null;
   is_active?: boolean | number;
@@ -84,6 +85,7 @@ export interface Badgeowner {
   last_name: string;
   phone: string;
   emergency_contact: string;
+  avatar_url?: string | null;
   company_id: number;
   company_name: string;
   is_active: boolean;
@@ -109,6 +111,8 @@ export interface ScanLog {
 
 export interface ScanVerifyResponse {
   granted: boolean;
+  action?: 'entry' | 'exit' | null;
+  duration_seconds?: number | null;
   reason: string;
   scanned_at: string;
   badge: {
@@ -146,6 +150,37 @@ export interface AuthorizedRoomWhitelist {
     owner_name: string;
     valid_until: string | null;
   }>;
+}
+
+export interface RoomSession {
+  id: number;
+  badge_uid: string;
+  badge_type: BadgeType;
+  user_id: number;
+  badgeowner_name: string;
+  badgeowner_email?: string;
+  badgeowner_phone?: string;
+  badgeowner_emergency_contact?: string;
+  avatar_url?: string | null;
+  company_name: string;
+  server_room_id: number;
+  room_code: string;
+  room_name: string;
+  hall_name: string;
+  datacenter_code: string;
+  datacenter_name: string;
+  entered_at: string;
+  exited_at: string | null;
+  duration_seconds: number;
+  is_active: boolean;
+  work_log: string;
+  work_log_updated_at?: string | null;
+}
+
+export interface RoomSessionsResponse {
+  active_count: number;
+  completed_count: number;
+  sessions: RoomSession[];
 }
 
 export interface DatacenterActivity {

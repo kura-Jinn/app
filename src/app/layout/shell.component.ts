@@ -51,7 +51,13 @@ interface NavLinkItem {
         <div class="sidebar-footer">
           <div class="user-card">
             <div class="user-row">
-              <span class="avatar" aria-hidden="true">{{ userInitials() }}</span>
+              <span class="avatar" aria-hidden="true">
+                @if (auth.user()?.avatar_url; as avatar) {
+                  <img class="avatar-img" [src]="avatar" alt="" />
+                } @else {
+                  {{ userInitials() }}
+                }
+              </span>
               <div class="user-info">
                 <div class="user-name">{{ auth.fullName() }}</div>
                 <div class="user-meta">
@@ -437,6 +443,11 @@ export class ShellComponent {
       badge: 'Live',
     },
     {
+      label: 'Ruimtebezoeken',
+      route: '/visits',
+      roles: ['superadmin', 'security', 'noc_admin'],
+    },
+    {
       label: 'Datacenters & Lokalen',
       route: '/infrastructure',
       roles: ['superadmin', 'noc_admin', 'security', 'client'],
@@ -450,6 +461,11 @@ export class ShellComponent {
       label: 'Clients & Gebruikers',
       route: '/users',
       roles: ['superadmin', 'noc_admin'],
+    },
+    {
+      label: 'Mijn Logboek',
+      route: '/logbook',
+      roles: ['badgeowner'],
     },
     {
       label: 'Mijn Profiel & Badge',

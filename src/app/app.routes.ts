@@ -35,6 +35,12 @@ export const routes: Routes = [
           import('./features/scanner/scanner.component').then((m) => m.ScannerComponent),
       },
       {
+        path: 'visits',
+        canActivate: [roleGuard('superadmin', 'security', 'noc_admin')],
+        loadComponent: () =>
+          import('./features/visits/visits.component').then((m) => m.VisitsComponent),
+      },
+      {
         path: 'infrastructure',
         canActivate: [roleGuard('superadmin', 'noc_admin', 'security', 'client')],
         loadComponent: () =>
@@ -58,6 +64,12 @@ export const routes: Routes = [
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile.component').then((m) => m.ProfileComponent),
+      },
+      {
+        path: 'logbook',
+        canActivate: [roleGuard('badgeowner')],
+        loadComponent: () =>
+          import('./features/logbook/logbook.component').then((m) => m.LogbookComponent),
       },
     ],
   },
