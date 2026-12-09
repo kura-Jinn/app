@@ -29,6 +29,32 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'scanner',
+        canActivate: [roleGuard('superadmin', 'security', 'noc_admin')],
+        loadComponent: () =>
+          import('./features/scanner/scanner.component').then((m) => m.ScannerComponent),
+      },
+      {
+        path: 'infrastructure',
+        canActivate: [roleGuard('superadmin', 'noc_admin', 'security', 'client')],
+        loadComponent: () =>
+          import('./features/infrastructure/infrastructure.component').then(
+            (m) => m.InfrastructureComponent
+          ),
+      },
+      {
+        path: 'companies',
+        canActivate: [roleGuard('superadmin', 'noc_admin', 'security')],
+        loadComponent: () =>
+          import('./features/companies/companies.component').then((m) => m.CompaniesComponent),
+      },
+      {
+        path: 'users',
+        canActivate: [roleGuard('superadmin', 'noc_admin')],
+        loadComponent: () =>
+          import('./features/users/users.component').then((m) => m.UsersComponent),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile.component').then((m) => m.ProfileComponent),
