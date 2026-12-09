@@ -463,14 +463,14 @@ export class ShellComponent {
       roles: ['superadmin', 'noc_admin'],
     },
     {
-      label: 'Mijn Profiel & Badge',
-      route: '/profile',
-      roles: ['superadmin', 'noc_admin', 'security', 'client', 'badgeowner'],
-    },
-    {
       label: 'Mijn Logboek',
       route: '/logbook',
       roles: ['badgeowner'],
+    },
+    {
+      label: 'Mijn Profiel & Badge',
+      route: '/profile',
+      roles: ['superadmin', 'noc_admin', 'security', 'client', 'badgeowner'],
     },
   ];
 
