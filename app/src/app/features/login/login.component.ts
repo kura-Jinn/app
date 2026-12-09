@@ -78,13 +78,15 @@ import { ApiError } from '../../core/api.service';
       background: transparent;
     }
     .login-card {
+      position: relative;
+      overflow: visible;
       width: 100%;
       max-width: 440px;
       background: var(--bg-surface);
       backdrop-filter: blur(8px);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 34px 32px;
+      padding: 40px 32px 34px;
       box-shadow: var(--shadow-md);
       animation: fade-up 0.28s ease-out;
     }

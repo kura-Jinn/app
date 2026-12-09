@@ -237,12 +237,14 @@ textarea {
 }
 
 .card {
+  position: relative;
+  overflow: visible;
   background: var(--bg-surface);
   backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: 20px;
+  padding: 26px 20px 20px;
   transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -282,8 +284,10 @@ textarea {
   transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.2s ease;
 }
 
-/* Sneeuwlaag bovenop elke KPI-kaart */
-.stat-card::before {
+/* Sneeuwlaag bovenop alle kaarten, login-kaart en hoofdpanelen */
+.stat-card::before,
+.card::before,
+.login-card::before {
   content: '';
   position: absolute;
   top: -8px;
@@ -298,11 +302,57 @@ textarea {
   z-index: 2;
 }
 
-[data-theme='dark'] .stat-card::before {
+.modal-panel {
+  position: relative;
+}
+
+.modal-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sm' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='100%25' stop-color='%23cfe6ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L260,0 L260,11 C246,18 234,10 220,14 C204,19 190,10 174,14 C156,19 144,11 128,15 C112,19 96,10 80,14 C64,19 48,11 32,15 C18,18 8,12 0,11 Z' fill='url(%23sm)'/%3E%3C/svg%3E");
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  z-index: 2;
+}
+
+/* Zelfstandige tabel-containers (niet binnen een .card) krijgen ook een sneeuwrand */
+.table-wrap {
+  position: relative;
+}
+
+:not(.card) > .table-wrap::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='st' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='100%25' stop-color='%23cfe6ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L260,0 L260,9 C244,15 230,8 214,12 C196,16 180,8 164,12 C146,16 130,8 114,12 C96,16 80,8 62,12 C44,16 26,8 0,10 Z' fill='url(%23st)'/%3E%3C/svg%3E");
+  z-index: 2;
+}
+
+:not(.card) > .table-wrap table.data-table thead th {
+  padding-top: 19px;
+}
+
+[data-theme='dark'] .stat-card::before,
+[data-theme='dark'] .card::before,
+[data-theme='dark'] .login-card::before {
   filter: drop-shadow(0 3px 6px rgba(18, 0, 38, 0.55));
 }
 
-.stat-card::after {
+.stat-card::after,
+.card::after,
+.login-card::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -647,7 +697,7 @@ table.data-table tbody tr:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.4);
-  padding: 24px;
+  padding: 28px 24px 24px;
   animation: fade-up 0.18s ease-out;
 }
 
